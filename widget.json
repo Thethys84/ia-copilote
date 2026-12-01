@@ -1,0 +1,61 @@
+{
+    "name": "IA Copilote",
+    "icon": "psychology",
+    "version": "1.0.0",
+    "author": "Thethys",
+    "description": "Multi-backend AI copilot interface (LM Studio, Ollama, OpenAI-compatible) featuring visual context token selection and quick prompts. Supports three command execution modes: restricted (strict read-only whitelist), full (all commands require interactive user confirmation), and turbo (whitelisted read commands execute directly, privilege elevation and all other commands require confirmation).",
+    "category": "system",
+    "main": "AiAgentWidget.qml",
+    "sizes": ["medium"],
+    "freeShape": true,
+    "defaultConfig": {
+        "placementStrategy": "free",
+        "freeWidth": 440,
+        "freeHeight": 320,
+        "commandMode": "restricted",
+        "nodeCount": 36,
+        "widgetScale": 100,
+        "widgetOpacity": 100,
+        "colorMode": "auto",
+        "dim": 0,
+        "x": 60,
+        "y": 620,
+        "showBackground": true,
+        "useBlur": false,
+        "showBorder": true,
+        "backgroundOpacity": 0.10,
+        "borderWidth": 1,
+        "borderOpacity": 0.12,
+        "cornerRadius": -1
+    },
+    "resizableAxes": {
+        "width": "freeWidth",
+        "height": "freeHeight"
+    },
+    "defaultSize": {
+        "width": 440,
+        "height": 320
+    },
+    "options": [
+        {
+            "key": "freeWidth",
+            "label": "Largeur (px)",
+            "type": "range",
+            "default": 440,
+            "min": 340,
+            "max": 900,
+            "step": 10,
+            "unit": " px"
+        },
+        {
+            "key": "freeHeight",
+            "label": "Hauteur (px)",
+            "type": "range",
+            "default": 320,
+            "min": 240,
+            "max": 800,
+            "step": 10,
+            "unit": " px"
+        }
+    ]
+}

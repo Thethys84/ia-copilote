@@ -1,0 +1,12 @@
+{
+    "version": "1.0.0",
+    "changes": {"1.0.0": ["Copilote IA local multi-backend autonome avec modes d'exécution shell sécurisés (restricted, full, turbo) et garde-fous adaptatifs"]},
+    "summary": "Copilote IA local multi-backend (LM Studio, Ollama, OpenAI-compatible) avec modes shell sécurisés",
+    "authors": ["Thethys"],
+    "license": "GPL-3.0",
+    "tags": ["ai", "llm", "assistant", "local"],
+    "permissions": ["process", "network", "files"],
+    "hosts": ["duckduckgo.com", "wikipedia.org", "api.openai.com"],
+    "minInir": "3.1.1",
+    "preview": "preview.webp"
+}

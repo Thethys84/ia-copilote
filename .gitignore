@@ -1,0 +1,6 @@
+# Backups temporaires de travail
+.backup-*/
+
+# Cache Python
+__pycache__/
+*.py[cod]
