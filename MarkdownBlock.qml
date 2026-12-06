@@ -19,6 +19,7 @@ Item {
     property color borderBlockColor: "#3e4451"
     property real scaleFactor: 1.0
     property int baseFontSize: 12
+    property string fontFamily: Qt.application.font.family
 
     implicitWidth: mainCol.implicitWidth
     implicitHeight: mainCol.implicitHeight
@@ -271,6 +272,7 @@ Item {
                                             verticalAlignment: Text.AlignVCenter
                                             horizontalAlignment: Text.AlignLeft
                                             font.bold: true
+                                            font.family: root.fontFamily
                                             font.pixelSize: Math.max(12, Math.round(root.baseFontSize * 1.15 * root.scaleFactor))
                                             color: root.textColor
                                         }
@@ -314,6 +316,7 @@ Item {
                                                 wrapMode: Text.Wrap
                                                 verticalAlignment: Text.AlignVCenter
                                                 horizontalAlignment: Text.AlignLeft
+                                                font.family: root.fontFamily
                                                 font.pixelSize: Math.max(11, Math.round(root.baseFontSize * 1.05 * root.scaleFactor))
                                                 color: root.textColor
                                             }
@@ -331,6 +334,7 @@ Item {
                         textFormat: Text.StyledText
                         text: modelData.type === "text" ? root.sanitizeText(modelData.content) : ""
                         wrapMode: Text.WordWrap
+                        font.family: root.fontFamily
                         font.pixelSize: Math.round(root.baseFontSize * root.scaleFactor)
                         color: root.textColor
                         linkColor: root.accentColor

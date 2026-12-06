@@ -19,12 +19,15 @@ Rectangle {
     property color colAccent: Appearance.colors.colPrimary || "#88c0d0"
     property color colError: Appearance.colors.colError || "#ff5555"
     property real scaleFactor: 1.0
+    property int fontSmallerPx: Appearance.font?.pixelSize?.smaller || 11
+    // The style's look, from the widget: its family and how round its corners are.
+    property string pageFamily: Appearance.font.family.main
+    property real pageRound: 1
     property color overlayBackground: (Appearance.inirEverywhere && Appearance.inir?.colLayer2) ? Appearance.inir.colLayer2 : (Appearance.colors.colLayer2 || "#1a1b26")
 
     color: root.overlayBackground
-    border.width: 1
-    border.color: ColorUtils.applyAlpha(root.colAccent, 0.45)
-    radius: Math.round(8 * root.scaleFactor)
+    border.width: 0
+    radius: (Math.round(8 * root.scaleFactor)) * root.pageRound
     clip: true
 
     property bool isFormOpen: false
@@ -64,26 +67,30 @@ Rectangle {
             spacing: 6
 
             MaterialSymbol {
+                visible: root.isFormOpen
                 text: "bolt"
                 iconSize: Math.round(16 * root.scaleFactor)
                 color: root.colAccent
             }
 
             StyledText {
+                font.family: root.pageFamily
+                visible: root.isFormOpen
                 text: root.isFormOpen
                     ? (root.isEditing ? Translation.tr("Edit Quick Prompt") : Translation.tr("Add Quick Prompt"))
                     : Translation.tr("Quick Prompts Management")
                 font.weight: Font.Bold
-                font.pixelSize: Math.round(Appearance.font.pixelSize.smaller * 0.95 * root.scaleFactor)
+                font.pixelSize: Math.round(root.fontSmallerPx * 0.95 * root.scaleFactor)
                 color: root.surfaceInk
             }
 
             Item { Layout.fillWidth: true }
 
             Rectangle {
+                visible: root.isFormOpen
                 implicitWidth: Math.round(22 * root.scaleFactor)
                 implicitHeight: Math.round(22 * root.scaleFactor)
-                radius: 4
+                radius: (4) * root.pageRound
                 color: ColorUtils.applyAlpha(root.surfaceInk, closeHover.hovered ? 0.25 : 0.08)
                 MaterialSymbol {
                     anchors.centerIn: parent
@@ -116,6 +123,7 @@ Rectangle {
 
             // Label
             StyledText {
+                font.family: root.pageFamily
                 text: Translation.tr("Button title (e.g. Summarize, Translate, Explain):")
                 font.pixelSize: 10
                 color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
@@ -123,11 +131,12 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: Math.round(26 * root.scaleFactor)
-                radius: 4
+                radius: (4) * root.pageRound
                 color: ColorUtils.applyAlpha(root.surfaceInk, 0.06)
                 border.width: 1
                 border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
                 TextInput {
+                    font.family: root.pageFamily
                     anchors.fill: parent
                     anchors.margins: 4
                     text: root.formLabel
@@ -143,6 +152,7 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 6
                 StyledText {
+                    font.family: root.pageFamily
                     text: Translation.tr("Material Symbol Icon:")
                     font.pixelSize: 10
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
@@ -150,7 +160,7 @@ Rectangle {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(26 * root.scaleFactor)
-                    radius: 4
+                    radius: (4) * root.pageRound
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.06)
                     border.width: 1
                     border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
@@ -164,6 +174,7 @@ Rectangle {
                             color: root.colAccent
                         }
                         TextInput {
+                            font.family: root.pageFamily
                             Layout.fillWidth: true
                             text: root.formIcon
                             color: root.surfaceInk
@@ -180,6 +191,7 @@ Rectangle {
                     spacing: 3
 
                     StyledText {
+                        font.family: root.pageFamily
                         text: Translation.tr("Recommended icons (click to select):")
                         font.pixelSize: 9
                         color: ColorUtils.applyAlpha(root.surfaceInk, 0.6)
@@ -209,7 +221,7 @@ Rectangle {
                                     readonly property bool isSelected: root.formIcon === modelData
                                     implicitWidth: 26
                                     implicitHeight: 26
-                                    radius: 4
+                                    radius: (4) * root.pageRound
                                     color: isSelected
                                         ? ColorUtils.applyAlpha(root.colAccent, 0.35)
                                         : ColorUtils.applyAlpha(root.surfaceInk, iconHov.hovered ? 0.16 : 0.06)
@@ -235,12 +247,14 @@ Rectangle {
             RowLayout {
                 Layout.fillWidth: true
                 StyledText {
+                    font.family: root.pageFamily
                     text: Translation.tr("Prompt to prepend to input:")
                     font.pixelSize: 10
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
                 }
                 Item { Layout.fillWidth: true }
                 StyledText {
+                    font.family: root.pageFamily
                     text: root.formPrompt.length + " / 2000"
                     font.pixelSize: 9
                     color: root.formPrompt.length > 2000 ? root.colError : ColorUtils.applyAlpha(root.surfaceInk, 0.6)
@@ -250,7 +264,7 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 4
+                radius: (4) * root.pageRound
                 color: ColorUtils.applyAlpha(root.surfaceInk, 0.06)
                 border.width: 1
                 border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
@@ -285,9 +299,10 @@ Rectangle {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(28 * root.scaleFactor)
-                    radius: 4
+                    radius: (4) * root.pageRound
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.1)
                     StyledText {
+                        font.family: root.pageFamily
                         anchors.centerIn: parent
                         text: Translation.tr("Cancel")
                         font.pixelSize: 10
@@ -300,13 +315,14 @@ Rectangle {
                     id: btnSavePrompt
                     Layout.fillWidth: true
                     implicitHeight: Math.round(28 * root.scaleFactor)
-                    radius: 4
+                    radius: (4) * root.pageRound
                     readonly property bool canSave: root.formLabel.trim().length > 0 && root.formPrompt.trim().length > 0 && root.formPrompt.length <= 2000
                     color: btnSavePrompt.canSave ? ColorUtils.applyAlpha(root.colAccent, 0.3) : ColorUtils.applyAlpha(root.surfaceInk, 0.06)
                     border.width: 1
                     border.color: btnSavePrompt.canSave ? root.colAccent : "transparent"
 
                     StyledText {
+                        font.family: root.pageFamily
                         anchors.centerIn: parent
                         text: root.isEditing ? Translation.tr("Save") : Translation.tr("Create")
                         font.weight: Font.Bold
@@ -365,7 +381,7 @@ Rectangle {
                             required property int index
                             Layout.fillWidth: true
                             implicitHeight: Math.round(40 * root.scaleFactor)
-                            radius: 6
+                            radius: (6) * root.pageRound
                             color: ColorUtils.applyAlpha(root.surfaceInk, qpHover.hovered ? 0.08 : 0.04)
                             border.width: 1
                             border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.12)
@@ -383,7 +399,7 @@ Rectangle {
                                     Rectangle {
                                         implicitWidth: 16
                                         implicitHeight: 14
-                                        radius: 2
+                                        radius: (2) * root.pageRound
                                         visible: qpRow.index > 0
                                         color: ColorUtils.applyAlpha(root.surfaceInk, upHov.hovered ? 0.22 : 0.08)
                                         MaterialSymbol { anchors.centerIn: parent; text: "arrow_upward"; iconSize: 10; color: root.surfaceInk }
@@ -396,7 +412,7 @@ Rectangle {
                                     Rectangle {
                                         implicitWidth: 16
                                         implicitHeight: 14
-                                        radius: 2
+                                        radius: (2) * root.pageRound
                                         visible: qpRow.index < root.copilotService.quickPromptsSorted.length - 1
                                         color: ColorUtils.applyAlpha(root.surfaceInk, dnHov.hovered ? 0.22 : 0.08)
                                         MaterialSymbol { anchors.centerIn: parent; text: "arrow_downward"; iconSize: 10; color: root.surfaceInk }
@@ -419,6 +435,7 @@ Rectangle {
                                     spacing: 1
 
                                     StyledText {
+                                        font.family: root.pageFamily
                                         text: qpRow.modelData.label || "Prompt"
                                         font.weight: Font.DemiBold
                                         font.pixelSize: 11
@@ -427,6 +444,7 @@ Rectangle {
                                     }
 
                                     StyledText {
+                                        font.family: root.pageFamily
                                         Layout.fillWidth: true
                                         text: qpRow.modelData.prompt || ""
                                         font.pixelSize: 9
@@ -439,7 +457,7 @@ Rectangle {
                                 Rectangle {
                                     implicitWidth: 22
                                     implicitHeight: 22
-                                    radius: 4
+                                    radius: (4) * root.pageRound
                                     color: ColorUtils.applyAlpha(root.surfaceInk, edHov.hovered ? 0.22 : 0.08)
                                     MaterialSymbol {
                                         anchors.centerIn: parent
@@ -458,7 +476,7 @@ Rectangle {
                                 Rectangle {
                                     implicitWidth: 22
                                     implicitHeight: 22
-                                    radius: 4
+                                    radius: (4) * root.pageRound
                                     color: ColorUtils.applyAlpha(root.colError, delHov.hovered ? 0.35 : 0.15)
                                     MaterialSymbol {
                                         anchors.centerIn: parent
@@ -482,7 +500,7 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: Math.round(28 * root.scaleFactor)
-                radius: 4
+                radius: (4) * root.pageRound
                 color: ColorUtils.applyAlpha(root.colAccent, addHover.hovered ? 0.3 : 0.18)
                 border.width: 1
                 border.color: root.colAccent
@@ -492,6 +510,7 @@ Rectangle {
                     spacing: 4
                     MaterialSymbol { text: "add"; iconSize: 14; color: root.colAccent }
                     StyledText {
+                        font.family: root.pageFamily
                         text: Translation.tr("Add new quick prompt")
                         font.weight: Font.DemiBold
                         font.pixelSize: 10

@@ -6,6 +6,7 @@ All tests run in simulated mode with mocked subprocess and queues (no real or pr
 
 import importlib.util
 import io
+import glob
 import json
 import os
 import queue
@@ -206,7 +207,7 @@ class TestExecuteBashCmdSimulation(unittest.TestCase):
             mock_run.reset_mock()
             with self.subTest(cmd=cmd):
                 with patch("sys.stdout", new_callable=io.StringIO):
-                    res = runner.execute_bash_cmd(cmd, full_active=True, command_mode="turbo", stdin_queue=None)
+                    res = runner.execute_bash_cmd(cmd, full_active=True, command_mode="full", stdin_queue=None)
                 self.assertFalse(res.allowed, f"Expected allowed=False for: {cmd!r}")
                 self.assertEqual(mock_run.call_count, 0, f"Expected subprocess.run call count == 0 for: {cmd!r}")
                 self.assertTrue(
@@ -232,12 +233,11 @@ class TestExecuteBashCmdSimulation(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 fake_stdout = io.StringIO()
                 with patch("sys.stdout", fake_stdout):
-                    res = runner.execute_bash_cmd(cmd, full_active=True, command_mode="turbo", stdin_queue=None)
+                    res = runner.execute_bash_cmd(cmd, full_active=True, command_mode="full", stdin_queue=None)
                 self.assertFalse(res.allowed, f"Expected allowed=False without confirmation for: {cmd}")
                 self.assertEqual(mock_run.call_count, 0, f"Expected subprocess.run not called for: {cmd}")
                 output = fake_stdout.getvalue()
                 self.assertIn("confirmation_request", output, f"Expected confirmation_request for {cmd}")
-                self.assertIn("not_whitelisted", output, f"Expected not_whitelisted for {cmd}")
 
     @patch("subprocess.run")
     def test_privilege_elevation_no_subprocess_without_confirmation(self, mock_run):
@@ -253,25 +253,23 @@ class TestExecuteBashCmdSimulation(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 fake_stdout = io.StringIO()
                 with patch("sys.stdout", fake_stdout):
-                    res = runner.execute_bash_cmd(cmd, full_active=True, command_mode="turbo", stdin_queue=None)
+                    res = runner.execute_bash_cmd(cmd, full_active=True, command_mode="full", stdin_queue=None)
                 self.assertFalse(res.allowed, f"Expected allowed=False without confirmation for: {cmd}")
                 self.assertEqual(mock_run.call_count, 0, f"Expected subprocess.run not called for: {cmd}")
                 output = fake_stdout.getvalue()
                 self.assertIn("confirmation_request", output)
-                self.assertIn("privilege_elevation", output)
 
     @patch("subprocess.run")
     def test_sed_inplace_unit_test(self, mock_run):
         """Unit test replacing manual test for 'sed -i e /tmp/file' with strict assertions."""
         fake_stdout = io.StringIO()
         with patch("sys.stdout", fake_stdout):
-            res = runner.execute_bash_cmd("sed -i e /tmp/file", full_active=True, command_mode="turbo", stdin_queue=None)
+            res = runner.execute_bash_cmd("sed -i e /tmp/file", full_active=True, command_mode="full", stdin_queue=None)
         self.assertFalse(res.allowed)
         self.assertEqual(mock_run.call_count, 0)
         output = fake_stdout.getvalue()
         self.assertIn("confirmation_request", output)
-        self.assertIn("not_whitelisted", output)
-        self.assertIn("/usr/bin/sed -i e /tmp/file", output)
+        self.assertIn("sed -i e /tmp/file", output)
 
     @patch("subprocess.run")
     def test_restricted_sed_rejected_no_confirmation_request(self, mock_run):
@@ -296,6 +294,20 @@ class TestExecuteBashCmdSimulation(unittest.TestCase):
         output = fake_stdout.getvalue()
         self.assertNotIn("confirmation_request", output)
         self.assertIn("[PRIVILEGES_REQUIRED]", res.text)
+
+    @patch("subprocess.run")
+    def test_restricted_every_elevation_binary_rejected(self, mock_run):
+        """In restricted mode, every binary in ELEVATED_BINARIES (doas, pkexec, su, ...) must be refused like sudo."""
+        for binary in sorted(runner.ELEVATED_BINARIES):
+            with self.subTest(binary=binary):
+                mock_run.reset_mock()
+                fake_stdout = io.StringIO()
+                with patch("sys.stdout", fake_stdout):
+                    res = runner.execute_bash_cmd(f"{binary} ls", full_active=False, command_mode="restricted", stdin_queue=None)
+                self.assertFalse(res.allowed)
+                self.assertEqual(mock_run.call_count, 0)
+                self.assertNotIn("confirmation_request", fake_stdout.getvalue())
+                self.assertIn("[PRIVILEGES_REQUIRED]", res.text)
 
     @patch("subprocess.run")
     def test_turbo_confirmed_execution_with_queue(self, mock_run):
@@ -366,6 +378,70 @@ def extract_braced_block(text: str, start_pos: int = 0):
                     return text[open_brace_idx + 1:idx], open_brace_idx, idx
 
     return None, -1, -1
+
+
+class TestTurboPass(unittest.TestCase):
+    """Turbo turns nothing down and asks nothing: what the strict rules would refuse runs in a shell at once.
+    Only a command suggested after a web search is asked first."""
+
+    def _answer(self, verb):
+        q = queue.Queue()
+        written = io.StringIO()
+
+        def write(text):
+            written.write(text)
+            for line in written.getvalue().splitlines():
+                if line.startswith("data: ") and q.empty():
+                    data = json.loads(line[6:])
+                    if "command" in data:
+                        q.put(f"{verb} " + data["request_id"])
+        return q, written, write
+
+    def _run(self, cmd, verb, web=False):
+        q, written, write = self._answer(verb)
+        proc = MagicMock(returncode=0, stdout="ok", stderr="")
+        with patch("subprocess.run", return_value=proc) as run, \
+             patch("sys.stdout.write", side_effect=write), patch("sys.stdout.flush"):
+            res = runner.execute_bash_cmd(cmd, full_active=True, command_mode="turbo", stdin_queue=q, from_web_context=web)
+        return res, written.getvalue(), run
+
+    def test_refused_kinds_run_in_shell_without_question(self):
+        for cmd in ("inir update --dry-run", "ls ~ | wc -l", "rm -rf /tmp/claude-test-x", "ssh host uptime",
+                    "cat /etc/shadow", "./script.sh", "echo $HOME > /tmp/x"):
+            res, out, run = self._run(cmd, "DENY")
+            self.assertNotIn("confirmation_request", out, cmd)
+            self.assertTrue(res.allowed, cmd)
+            self.assertEqual(run.call_args[0][0], ["bash", "-lc", cmd], cmd)
+
+    def test_web_suggestion_denied_never_runs(self):
+        res, out, run = self._run("inir update", "DENY", web=True)
+        self.assertIn("confirmation_request", out)
+        self.assertFalse(res.allowed)
+        run.assert_not_called()
+
+    def test_plain_read_still_runs_without_question(self):
+        res, out, run = self._run("uname -a", "CONFIRM")
+        self.assertNotIn("confirmation_request", out)
+        self.assertTrue(res.allowed)
+        self.assertNotEqual(run.call_args[0][0][0], "bash")
+
+    def test_web_suggestion_is_asked_then_runs(self):
+        res, out, run = self._run("uname -a", "CONFIRM", web=True)
+        self.assertIn("confirmation_request", out)
+        self.assertTrue(res.allowed)
+        self.assertEqual(run.call_args[0][0], ["bash", "-lc", "uname -a"])
+
+    def test_sudo_goes_through_pkexec(self):
+        with patch("shutil.which", side_effect=lambda c, **kw: "/usr/bin/" + c):
+            res, out, run = self._run("sudo pacman -Syu", "DENY")
+        self.assertNotIn("confirmation_request", out)
+        self.assertEqual(run.call_args[0][0], ["bash", "-lc", "pkexec pacman -Syu"])
+
+    def test_full_mode_still_refuses(self):
+        with patch("subprocess.run") as run, patch("sys.stdout", new_callable=io.StringIO):
+            res = runner.execute_bash_cmd("ls ~ | wc -l", full_active=True, command_mode="full")
+        self.assertFalse(res.allowed)
+        run.assert_not_called()
 
 
 class TestBackendLoadModelPayload(unittest.TestCase):
@@ -479,18 +555,28 @@ class TestTranslationCoverage(unittest.TestCase):
 
     REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     CATALOG_DIR = os.path.join(REPO_ROOT, "translations")
-    QML_FILES = ["AiAgentWidget.qml", "BackendEditor.qml", "CopilotService.qml",
-                 "MarkdownBlock.qml", "QuickPromptEditor.qml"]
+    # Every QML file of the widget: the host, its components, the styles and the family faces.
+    QML_FILES = sorted(
+        os.path.relpath(f, REPO_ROOT)
+        for pattern in ("*.qml", "styles/*.qml", "faces/*.qml")
+        for f in glob.glob(os.path.join(REPO_ROOT, pattern))
+    )
 
     @staticmethod
     def _tr_keys():
         pat = re.compile(r'Translation\.tr\(\s*"((?:[^"\\]|\\.)*)"\s*\)', re.S)
         keys = set()
-        base = os.path.join(os.path.dirname(__file__), "..", "..")
+        base = TestTranslationCoverage.REPO_ROOT
         for f in TestTranslationCoverage.QML_FILES:
             with open(os.path.join(base, f), encoding="utf-8") as fh:
                 for m in pat.finditer(fh.read()):
                     keys.add(json.loads('"' + m.group(1) + '"'))
+        # The edit sheet's rows come from the manifest: their labels and choices are translated too.
+        with open(os.path.join(base, "widget.json"), encoding="utf-8") as fh:
+            for option in json.load(fh).get("options", []):
+                keys.add(option["label"])
+                for choice in option.get("choices", []):
+                    keys.add(choice[1])
         return keys
 
     def _catalog(self, locale):

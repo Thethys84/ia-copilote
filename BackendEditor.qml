@@ -18,14 +18,17 @@ Rectangle {
     property color surfaceInk: Appearance.colors.colText || "#ffffff"
     property color colAccent: Appearance.colors.colPrimary || "#88c0d0"
     property color colError: Appearance.colors.colError || "#ff5555"
-    property color colSuccess: "#00d26a"
+    property color colSuccess: Appearance.colors.colSuccess || "#00d26a"
     property real scaleFactor: 1.0
+    property int fontSmallerPx: Appearance.font?.pixelSize?.smaller || 11
+    // The style's look, from the widget: its family and how round its corners are.
+    property string pageFamily: Appearance.font.family.main
+    property real pageRound: 1
     property color overlayBackground: (Appearance.inirEverywhere && Appearance.inir?.colLayer2) ? Appearance.inir.colLayer2 : (Appearance.colors.colLayer2 || "#1a1b26")
 
     color: root.overlayBackground
-    border.width: 1
-    border.color: ColorUtils.applyAlpha(root.colAccent, 0.45)
-    radius: Math.round(8 * root.scaleFactor)
+    border.width: 0
+    radius: (Math.round(8 * root.scaleFactor)) * root.pageRound
     clip: true
 
     // Edit/add form mode
@@ -82,17 +85,20 @@ Rectangle {
             spacing: 6
 
             MaterialSymbol {
+                visible: root.isFormOpen
                 text: "dns"
                 iconSize: Math.round(16 * root.scaleFactor)
                 color: root.colAccent
             }
 
             StyledText {
+                font.family: root.pageFamily
+                visible: root.isFormOpen
                 text: root.isFormOpen
                     ? (root.isEditing ? Translation.tr("Edit Backend") : Translation.tr("Add Backend"))
                     : Translation.tr("LLM Backends Management")
                 font.weight: Font.Bold
-                font.pixelSize: Math.round(Appearance.font.pixelSize.smaller * 0.95 * root.scaleFactor)
+                font.pixelSize: Math.round(root.fontSmallerPx * 0.95 * root.scaleFactor)
                 color: root.surfaceInk
             }
 
@@ -102,7 +108,7 @@ Rectangle {
                 visible: !root.isFormOpen
                 implicitWidth: Math.round(22 * root.scaleFactor)
                 implicitHeight: Math.round(22 * root.scaleFactor)
-                radius: 4
+                radius: (4) * root.pageRound
                 color: ColorUtils.applyAlpha(root.surfaceInk, testAllHover.hovered ? 0.2 : 0.08)
                 MaterialSymbol {
                     anchors.centerIn: parent
@@ -115,9 +121,10 @@ Rectangle {
             }
 
             Rectangle {
+                visible: root.isFormOpen
                 implicitWidth: Math.round(22 * root.scaleFactor)
                 implicitHeight: Math.round(22 * root.scaleFactor)
-                radius: 4
+                radius: (4) * root.pageRound
                 color: ColorUtils.applyAlpha(root.surfaceInk, closeHover.hovered ? 0.25 : 0.08)
                 MaterialSymbol {
                     anchors.centerIn: parent
@@ -160,6 +167,7 @@ Rectangle {
 
                 // Name
                 StyledText {
+                    font.family: root.pageFamily
                     text: Translation.tr("Backend name:")
                     font.pixelSize: 10
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
@@ -167,11 +175,12 @@ Rectangle {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(26 * root.scaleFactor)
-                    radius: 4
+                    radius: (4) * root.pageRound
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.06)
                     border.width: 1
                     border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
                     TextInput {
+                        font.family: root.pageFamily
                         anchors.fill: parent
                         anchors.margins: 4
                         text: root.formName
@@ -184,6 +193,7 @@ Rectangle {
 
                 // Type
                 StyledText {
+                    font.family: root.pageFamily
                     text: Translation.tr("Server type:")
                     font.pixelSize: 10
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
@@ -204,11 +214,12 @@ Rectangle {
                             readonly property bool isPicked: root.formType === modelData.id
                             implicitHeight: Math.round(22 * root.scaleFactor)
                             implicitWidth: typeLabel.implicitWidth + 12
-                            radius: 4
+                            radius: (4) * root.pageRound
                             color: isPicked ? ColorUtils.applyAlpha(root.colAccent, 0.3) : ColorUtils.applyAlpha(root.surfaceInk, 0.06)
                             border.width: 1
                             border.color: isPicked ? root.colAccent : ColorUtils.applyAlpha(root.surfaceInk, 0.15)
                             StyledText {
+                                font.family: root.pageFamily
                                 id: typeLabel
                                 anchors.centerIn: parent
                                 text: modelData.label
@@ -231,6 +242,7 @@ Rectangle {
 
                 // URL
                 StyledText {
+                    font.family: root.pageFamily
                     text: Translation.tr("Server URL (always editable):")
                     font.pixelSize: 10
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
@@ -238,11 +250,12 @@ Rectangle {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(26 * root.scaleFactor)
-                    radius: 4
+                    radius: (4) * root.pageRound
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.06)
                     border.width: 1
                     border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
                     TextInput {
+                        font.family: root.pageFamily
                         anchors.fill: parent
                         anchors.margins: 4
                         text: root.formUrl
@@ -255,6 +268,7 @@ Rectangle {
 
                 // API Key
                 StyledText {
+                    font.family: root.pageFamily
                     text: Translation.tr("API Key (optional):")
                     font.pixelSize: 10
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
@@ -262,11 +276,12 @@ Rectangle {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(26 * root.scaleFactor)
-                    radius: 4
+                    radius: (4) * root.pageRound
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.06)
                     border.width: 1
                     border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
                     TextInput {
+                        font.family: root.pageFamily
                         anchors.fill: parent
                         anchors.margins: 4
                         text: root.formApiKey
@@ -282,6 +297,7 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     StyledText {
+                        font.family: root.pageFamily
                         text: Translation.tr("Enable this backend")
                         font.pixelSize: 10
                         color: root.surfaceInk
@@ -303,9 +319,10 @@ Rectangle {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: Math.round(28 * root.scaleFactor)
-                        radius: 4
+                        radius: (4) * root.pageRound
                         color: ColorUtils.applyAlpha(root.surfaceInk, 0.1)
                         StyledText {
+                            font.family: root.pageFamily
                             anchors.centerIn: parent
                             text: Translation.tr("Cancel")
                             font.pixelSize: 10
@@ -318,13 +335,14 @@ Rectangle {
                         id: btnSave
                         Layout.fillWidth: true
                         implicitHeight: Math.round(28 * root.scaleFactor)
-                        radius: 4
+                        radius: (4) * root.pageRound
                         readonly property bool canSave: root.formName.trim().length > 0 && root.formUrl.trim().length > 0
                         color: btnSave.canSave ? ColorUtils.applyAlpha(root.colAccent, 0.3) : ColorUtils.applyAlpha(root.surfaceInk, 0.06)
                         border.width: 1
                         border.color: btnSave.canSave ? root.colAccent : "transparent"
 
                         StyledText {
+                            font.family: root.pageFamily
                             anchors.centerIn: parent
                             text: root.isEditing ? Translation.tr("Save") : Translation.tr("Create")
                             font.weight: Font.Bold
@@ -387,7 +405,7 @@ Rectangle {
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: Math.round(52 * root.scaleFactor)
-                            radius: 6
+                            radius: (6) * root.pageRound
                             readonly property bool isActive: root.copilotService.activeBackendId === modelData.id
                             readonly property var statusObj: root.copilotService.backendStatuses[modelData.id] || { online: false, checking: false, statusText: Translation.tr("Not tested") }
 
@@ -417,7 +435,7 @@ Rectangle {
                                         Rectangle {
                                             implicitWidth: 16
                                             implicitHeight: 16
-                                            radius: 8
+                                            radius: (8) * root.pageRound
                                             color: "transparent"
                                             border.width: 1.5
                                             border.color: isActive ? root.colAccent : ColorUtils.applyAlpha(root.surfaceInk, 0.4)
@@ -426,7 +444,7 @@ Rectangle {
                                                 visible: isActive
                                                 implicitWidth: 8
                                                 implicitHeight: 8
-                                                radius: 4
+                                                radius: (4) * root.pageRound
                                                 color: root.colAccent
                                             }
                                         }
@@ -438,6 +456,7 @@ Rectangle {
                                             RowLayout {
                                                 spacing: 4
                                                 StyledText {
+                                                    font.family: root.pageFamily
                                                     text: backendRow.modelData.name || "Backend"
                                                     font.weight: isActive ? Font.Bold : Font.DemiBold
                                                     font.pixelSize: 11
@@ -449,9 +468,10 @@ Rectangle {
                                                 Rectangle {
                                                     implicitHeight: 14
                                                     implicitWidth: typeBadgeTxt.implicitWidth + 6
-                                                    radius: 3
+                                                    radius: (3) * root.pageRound
                                                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.12)
                                                     StyledText {
+                                                        font.family: root.pageFamily
                                                         id: typeBadgeTxt
                                                         anchors.centerIn: parent
                                                         text: (backendRow.modelData.type || "custom").toUpperCase()
@@ -462,6 +482,7 @@ Rectangle {
                                             }
 
                                             StyledText {
+                                                font.family: root.pageFamily
                                                 Layout.fillWidth: true
                                                 text: backendRow.modelData.url || ""
                                                 font.pixelSize: 9
@@ -482,11 +503,12 @@ Rectangle {
                                 Rectangle {
                                     implicitHeight: 18
                                     implicitWidth: statusTxt.implicitWidth + 12
-                                    radius: 9
+                                    radius: (9) * root.pageRound
                                     color: backendRow.statusObj.online
                                         ? ColorUtils.applyAlpha(root.colSuccess, 0.2)
                                         : ColorUtils.applyAlpha(root.colError, 0.2)
                                     StyledText {
+                                        font.family: root.pageFamily
                                         id: statusTxt
                                         anchors.centerIn: parent
                                         text: backendRow.statusObj.statusText || (backendRow.statusObj.online ? Translation.tr("Online") : Translation.tr("Offline"))
@@ -505,7 +527,7 @@ Rectangle {
                                 Rectangle {
                                     implicitWidth: 22
                                     implicitHeight: 22
-                                    radius: 4
+                                    radius: (4) * root.pageRound
                                     color: ColorUtils.applyAlpha(root.surfaceInk, testBtnHov.hovered ? 0.22 : 0.08)
                                     MaterialSymbol {
                                         anchors.centerIn: parent
@@ -524,7 +546,7 @@ Rectangle {
                                 Rectangle {
                                     implicitWidth: 22
                                     implicitHeight: 22
-                                    radius: 4
+                                    radius: (4) * root.pageRound
                                     color: ColorUtils.applyAlpha(root.surfaceInk, editBtnHov.hovered ? 0.22 : 0.08)
                                     MaterialSymbol {
                                         anchors.centerIn: parent
@@ -544,7 +566,7 @@ Rectangle {
                                     visible: root.copilotService.backends.length > 1
                                     implicitWidth: 22
                                     implicitHeight: 22
-                                    radius: 4
+                                    radius: (4) * root.pageRound
                                     color: ColorUtils.applyAlpha(root.colError, delBtnHov.hovered ? 0.35 : 0.15)
                                     MaterialSymbol {
                                         anchors.centerIn: parent
@@ -568,7 +590,7 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: Math.round(28 * root.scaleFactor)
-                radius: 4
+                radius: (4) * root.pageRound
                 color: ColorUtils.applyAlpha(root.colAccent, addHover.hovered ? 0.3 : 0.18)
                 border.width: 1
                 border.color: root.colAccent
@@ -578,6 +600,7 @@ Rectangle {
                     spacing: 4
                     MaterialSymbol { text: "add"; iconSize: 14; color: root.colAccent }
                     StyledText {
+                        font.family: root.pageFamily
                         text: Translation.tr("Add new backend")
                         font.weight: Font.DemiBold
                         font.pixelSize: 10

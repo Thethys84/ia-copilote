@@ -21,7 +21,7 @@ echo -n "[1/4] Vérification de la syntaxe QML (qmllint)... "
 QML_FILES=()
 while IFS= read -r f; do
     [ -n "$f" ] && QML_FILES+=("$f")
-done < <(git ls-files '*.qml')
+done < <(git ls-files -co --exclude-standard '*.qml')
 
 QMLLINT_ERRORS=0
 QMLLINT_DETAILS=""
@@ -47,11 +47,11 @@ fi
 # -----------------------------------------------------------------------------
 # 2. Références interdites (fichiers suivis par Git)
 # -----------------------------------------------------------------------------
-echo -n "[2/4] Recherche de références interdites (IrisAiChatService, ~/.config/quickshell, chemin personnel du HOME)... "
+echo -n "[2/4] Recherche de références interdites (IrisAiChatService, ~/.config/quickshell, /home/thethys)... "
 
 P1="IrisAiChatService"
 P2="~/\.config/quickshell"
-P3="$HOME"
+P3="/home/thethys"
 FORBIDDEN_PATTERN="${P1}|${P2}|${P3}"
 
 FORBIDDEN_MATCHES=$(git grep -n -E "$FORBIDDEN_PATTERN" -- ":(exclude)scripts/dev/check-before-commit.sh" 2>/dev/null || true)

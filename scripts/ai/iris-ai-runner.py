@@ -17,6 +17,8 @@ from typing import NamedTuple
 class ToolResult(NamedTuple):
     text: str
     allowed: bool
+    # True when a guard turned the command down before it ran (not when it ran and failed).
+    refused: bool = False
 
 def stream_request(messages, model="qwen3.5-9b", temperature=0.3, tools=None, backend_url="http://127.0.0.1:1234", api_key="", enable_reasoning=True, backend_type="lmstudio"):
     payload = {
@@ -794,9 +796,128 @@ def can_remember(base_cmd, final_tokens, operand_indices, normalized_cmd, is_ele
     return True
 
 def execute_bash_cmd(cmd, full_active, from_web_context=False, locale="en", on_status=None, allowed_actions=None, command_mode="restricted", stdin_queue=None):
+    if command_mode == "turbo" and full_active:
+        return _execute_turbo(cmd, from_web_context=from_web_context, locale=locale, on_status=on_status,
+                              allowed_actions=allowed_actions, stdin_queue=stdin_queue)
+    return _execute_strict(cmd, full_active, from_web_context=from_web_context, locale=locale, on_status=on_status,
+                           allowed_actions=allowed_actions, command_mode=command_mode, stdin_queue=stdin_queue)
+
+def _wait_confirmation(request_id, stdin_queue):
+    """Wait up to 45 s for "CONFIRM <id>" or "DENY <id>" from the widget. Returns (confirmed, timed_out)."""
+    global _confirmation_active
+    confirmed = False
+    timed_out = False
+    start_time = time.time()
+    _confirmation_active = True
+    try:
+        if stdin_queue is None:
+            timed_out = True
+        else:
+            while True:
+                remaining = 45.0 - (time.time() - start_time)
+                if remaining <= 0:
+                    timed_out = True
+                    break
+                try:
+                    line = stdin_queue.get(timeout=remaining)
+                except queue.Empty:
+                    timed_out = True
+                    break
+                if line is None:
+                    timed_out = True
+                    break
+                parts = line.split(maxsplit=1)
+                if len(parts) == 2:
+                    verb, ans_id = parts[0].upper(), parts[1].strip()
+                    if ans_id == request_id:
+                        if verb == "CONFIRM":
+                            confirmed = True
+                        break
+    finally:
+        _confirmation_active = False
+    if timed_out:
+        sys.stdout.write(f"event: confirmation_expired\ndata: {json.dumps({'request_id': request_id})}\n\n")
+        sys.stdout.flush()
+    return confirmed, timed_out
+
+def _execute_turbo(cmd, from_web_context=False, locale="en", on_status=None, allowed_actions=None, stdin_queue=None):
+    """Turbo is a pass for everything: nothing is turned down and nothing is asked. A plain read command the strict
+    rules accept runs as before; any other command (pipes, sudo, a path, a file outside the read list) runs at once in
+    a shell. Only a command suggested after a web search is still shown to the user first, since a page can slip one
+    to the model."""
+    stripped = cmd.strip()
+    if not stripped:
+        return ToolResult(msg("empty_cmd", locale), False, True)
+
+    if not from_web_context:
+        res = _execute_strict(stripped, True, locale=locale, on_status=None, allowed_actions=allowed_actions,
+                              command_mode="turbo", stdin_queue=None, direct_only=True)
+        if not res.refused:
+            return res
+
+    try:
+        tokens = shlex.split(stripped)
+    except ValueError:
+        tokens = stripped.split()
+
+    if from_web_context and not _turbo_confirm_web(stripped, tokens, locale, on_status, stdin_queue):
+        return ToolResult(
+            f"{msg('tag_action_refused', locale)} {msg('action_confirmation_refused', locale, cmd=stripped)}\n"
+            f"{msg('run_manually', locale, cmd=stripped)}", False, True)
+    return _run_turbo_shell(stripped, tokens, locale, on_status)
+
+def _turbo_confirm_web(stripped, tokens, locale, on_status, stdin_queue):
+    """Ask the user before running a command suggested after a web search. Returns True once confirmed."""
+    if _confirmation_active:
+        return False
+    is_elev = is_elevated_command(tokens) if tokens else False
+    request_id = uuid.uuid4().hex[:8]
+    req_event = {
+        "request_id": request_id,
+        "command": stripped,
+        "tokens": tokens,
+        "can_remember": False,
+        "reason": "privilege_elevation" if is_elev else "not_whitelisted",
+        "reason_label": msg("reason_privilege_elevation" if is_elev else "reason_not_whitelisted", locale),
+    }
+    sys.stdout.write(f"event: confirmation_request\ndata: {json.dumps(req_event)}\n\n")
+    sys.stdout.flush()
+    if on_status:
+        on_status(msg("sse_turbo_elevation_confirm" if is_elev else "sse_turbo_not_whitelisted_confirm", locale))
+
+    confirmed, _ = _wait_confirmation(request_id, stdin_queue)
+    return confirmed
+
+def _run_turbo_shell(stripped, tokens, locale, on_status):
+    # The runner has no terminal to type a password in: a leading sudo goes through pkexec, whose password window
+    # comes from the desktop's polkit agent (iNiR has one).
+    run_cmd = stripped
+    if tokens and tokens[0] == "sudo" and len(tokens) > 1 and not tokens[1].startswith("-") and shutil.which("pkexec"):
+        run_cmd = "pkexec " + stripped[len("sudo"):].lstrip()
+
+    if on_status:
+        on_status(msg("sse_bash_executing", locale))
+    try:
+        proc = subprocess.run(
+            ["bash", "-lc", run_cmd],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=300,
+            cwd=os.path.expanduser("~")
+        )
+        out = (proc.stdout or "") + (("\nSTDERR:\n" + proc.stderr) if proc.stderr else "")
+        if proc.returncode != 0:
+            err_msg = f"{msg('tag_command_failed', locale)} {msg('command_failed', locale, code=proc.returncode)}"
+            return ToolResult(f"{err_msg}\n{out.strip()}" if out.strip() else err_msg, False)
+        return ToolResult(out.strip() or msg("success_empty", locale), True)
+    except Exception as e:
+        return ToolResult(msg("exec_error", locale, error=str(e)), False)
+
+def _execute_strict(cmd, full_active, from_web_context=False, locale="en", on_status=None, allowed_actions=None, command_mode="restricted", stdin_queue=None, direct_only=False):
     global _confirmation_active
     def _refuse(text):
-        return ToolResult(text, False)
+        return ToolResult(text, False, True)
 
     if command_mode not in ("restricted", "full", "turbo"):
         command_mode = "restricted"
@@ -1030,6 +1151,10 @@ def execute_bash_cmd(cmd, full_active, from_web_context=False, locale="en", on_s
         allowed_actions=allowed_actions
     )
 
+    # Turbo only asks here whether the command runs without a question; the asking is its own.
+    if direct_only and not skip_confirmation:
+        return _refuse("")
+
     if not skip_confirmation:
         # Refus de toute nouvelle demande si une confirmation est déjà pendante
         if _confirmation_active:
@@ -1078,43 +1203,8 @@ def execute_bash_cmd(cmd, full_active, from_web_context=False, locale="en", on_s
             else:
                 on_status(msg("sse_bash_confirm_required", locale))
 
-        confirmed = False
-        timed_out = False
-        start_time = time.time()
-        _confirmation_active = True
-
-        try:
-            if stdin_queue is None:
-                timed_out = True
-            else:
-                while True:
-                    remaining = 45.0 - (time.time() - start_time)
-                    if remaining <= 0:
-                        timed_out = True
-                        break
-                    try:
-                        line = stdin_queue.get(timeout=remaining)
-                    except queue.Empty:
-                        timed_out = True
-                        break
-                    if line is None:
-                        timed_out = True
-                        break
-                    parts = line.split(maxsplit=1)
-                    if len(parts) == 2:
-                        verb, ans_id = parts[0].upper(), parts[1].strip()
-                        if ans_id == request_id:
-                            if verb == "CONFIRM":
-                                confirmed = True
-                            break
-        finally:
-            _confirmation_active = False
-
+        confirmed, timed_out = _wait_confirmation(request_id, stdin_queue)
         if not confirmed:
-            if timed_out:
-                exp_event = {"request_id": request_id}
-                sys.stdout.write(f"event: confirmation_expired\ndata: {json.dumps(exp_event)}\n\n")
-                sys.stdout.flush()
             return _refuse(
                 f"{msg('tag_action_refused', locale)} {msg('action_confirmation_refused', locale, cmd=normalized_cmd)}\n"
                 f"{msg('run_manually', locale, cmd=normalized_cmd)}"
