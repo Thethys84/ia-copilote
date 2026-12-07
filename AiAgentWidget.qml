@@ -1178,6 +1178,8 @@ AbstractBackgroundWidget {
         }
     }
 
+    OrbCompanion {}
+
     onWidgetBusyChanged: if (root.widgetBusy) CopilotLink.last = root
     Component.onCompleted: {
         CopilotLink.join(root)

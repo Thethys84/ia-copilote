@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.1] - 2026-12-07
+
+- **Orb on the desktop**: the orb widget now comes with IA Copilote. A switch in the settings and the edit sheet adds it to the desktop or takes it away; no command to type.
+
 ## [1.2.0] - 2026-12-07
 
 - **Tools and skills**, a new page of the settings. **Servers**: a web search server (SearXNG, or pi-web-access, which also opens pages, PDFs and GitHub repositories before the model answers), and any MCP server over HTTP or behind mcpo. Each has its switch. A tool that acts asks first; in turbo it runs at once, until text from outside has come in. No server, or the search server off: the basic search stays.

@@ -300,6 +300,17 @@ Item {
             }
             Rule {}
             SettingRow {
+                enabled: !copilotService.isGenerating
+                glyph: "blur_on"
+                title: Translation.tr("Orb on the desktop")
+                line: Translation.tr("The orb alone, as a second widget to place where you like")
+                StyledSwitch {
+                    checked: page.w._readConfigKey("desktopOrb") === true
+                    onToggled: CustomWidgets.setConfigValue("ia-copilote", "desktopOrb", checked)
+                }
+            }
+            Rule {}
+            SettingRow {
                 glyph: "energy_savings_leaf"
                 title: Translation.tr("Low-end PC")
                 line: Translation.tr("Lighter animations: 2D orb, fewer points, 15 frames per second")

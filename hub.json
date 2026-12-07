@@ -1,7 +1,10 @@
 {
     "$schema": "../../schema/hub.schema.json",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "changes": {
+        "1.2.1": [
+            "The orb widget comes with IA Copilote: turn on Orb on the desktop in the settings"
+        ],
         "1.2.0": [
             "Eight orb looks, and a beam to the frame for each web search",
             "Six moving backgrounds, with Animations and Low-end PC switches",

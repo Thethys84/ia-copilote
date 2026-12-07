@@ -1,6 +1,6 @@
 # Installing IA Copilote from GitHub
 
-This guide installs **version 1.2.0**. The widget is not in the iNiR Hub yet, so `inir hub install` does not find it.
+This guide installs **version 1.2.1**. The widget is not in the iNiR Hub yet, so `inir hub install` does not find it.
 
 ## 1. Check the requirements
 
@@ -13,7 +13,7 @@ This guide installs **version 1.2.0**. The widget is not in the iNiR Hub yet, so
 
 ```bash
 mkdir -p ~/.config/inir/widgets
-git clone --branch v1.2.0 https://github.com/Thethys84/ia-copilote.git ~/.config/inir/widgets/ia-copilote
+git clone --branch v1.2.1 https://github.com/Thethys84/ia-copilote.git ~/.config/inir/widgets/ia-copilote
 inir restart
 ```
 
@@ -69,14 +69,7 @@ The model can run commands on your computer. Set the limit in the settings, unde
 
 ## The orb alone (optional)
 
-A second widget shows only the orb, above or beside IA Copilote in any style. It uses IA Copilote's files, so keep both installed:
-
-```bash
-ln -s ia-copilote/orb-widget ~/.config/inir/widgets/ia-copilote-orb
-inir customWidgets reload
-```
-
-Then add **IA Copilote Orb** from the widget manager. To remove it, delete that link.
+A second widget shows only the orb, above or beside IA Copilote in any style. It comes with IA Copilote: turn on **Orb on the desktop** in the settings (under Appearance) or in the edit sheet, then place it like any widget. The first time, this adds a link named `ia-copilote-orb` in `~/.config/inir/widgets`.
 
 ## Update
 
@@ -96,7 +89,7 @@ Your settings and conversations are kept.
 Remove the widget from your desktop in edit mode, then:
 
 ```bash
-rm -rf ~/.config/inir/widgets/ia-copilote
+rm -rf ~/.config/inir/widgets/ia-copilote ~/.config/inir/widgets/ia-copilote-orb
 inir restart
 ```
 
