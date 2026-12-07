@@ -134,8 +134,8 @@ Item {
         readonly property color colorB: orb.colorB
         readonly property color ink: orb.ink
         mesh: GridMesh { resolution: Qt.size(2 * Math.max(24, Math.min(96, orb.nodeCount)) * 20 - 1, 1) }
-        vertexShader: Qt.resolvedUrl("shaders/OrbPoints.vert.qsb")
-        fragmentShader: Qt.resolvedUrl("shaders/OrbPoints.frag.qsb")
+        vertexShader: WidgetFiles.url("shaders/OrbPoints.vert.qsb")
+        fragmentShader: WidgetFiles.url("shaders/OrbPoints.frag.qsb")
     }
 
     Loader {
@@ -200,7 +200,7 @@ Item {
                 height: width
                 scale: orb.ballScale
                 opacity: Math.min(1, orb.assemble * 4)
-                fragmentShader: Qt.resolvedUrl("shaders/OrbBody.frag.qsb")
+                fragmentShader: WidgetFiles.url("shaders/OrbBody.frag.qsb")
             }
         }
     }

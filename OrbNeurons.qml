@@ -30,6 +30,6 @@ ShaderEffect {
     readonly property color colorB: neurons.orb.colorB
     readonly property color ink: neurons.orb.ink
     mesh: GridMesh { resolution: Qt.size(neurons.strands * 15 - 1, 1) }
-    vertexShader: Qt.resolvedUrl("shaders/Synapse.vert.qsb")
-    fragmentShader: Qt.resolvedUrl("shaders/Synapse.frag.qsb")
+    vertexShader: WidgetFiles.url("shaders/Synapse.vert.qsb")
+    fragmentShader: WidgetFiles.url("shaders/Synapse.frag.qsb")
 }

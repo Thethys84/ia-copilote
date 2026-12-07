@@ -41,7 +41,7 @@ Item {
     ]
 
     readonly property string _backendsFilePath: Quickshell.env("INIR_BACKENDS_FILE") || (Quickshell.env("HOME") + "/.config/inir/iris-ai-backends.json")
-    readonly property string _runnerPath: Quickshell.env("INIR_RUNNER_PATH") || (Qt.resolvedUrl("scripts/ai/iris-ai-runner.py").toString().replace(/^file:\/\//, ""))
+    readonly property string _runnerPath: Quickshell.env("INIR_RUNNER_PATH") || WidgetFiles.path("scripts/ai/iris-ai-runner.py")
     readonly property string _activeBackendFilePath: Quickshell.env("HOME") + "/.config/inir/iris-ai-active-backend.txt"
     readonly property string _legacyBackendFilePath: Quickshell.env("HOME") + "/.config/inir/iris-ai-backend.txt"
     property bool _backendsLoaded: false

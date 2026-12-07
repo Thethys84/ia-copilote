@@ -34,7 +34,7 @@ Item {
             readonly property real hitAt: scene.orb.lastAngle
             readonly property real rest: scene.orb.dock
             readonly property real remain: scene.orb.timeLeft
-            fragmentShader: Qt.resolvedUrl("shaders/" + ({ mercury: "Mercury", singularity: "Singularity", aurora: "Aurora", crystal: "Crystal", nihil: "Nihil" })[scene.orb.look] + ".frag.qsb")
+            fragmentShader: WidgetFiles.url("shaders/" + ({ mercury: "Mercury", singularity: "Singularity", aurora: "Aurora", crystal: "Crystal", nihil: "Nihil" })[scene.orb.look] + ".frag.qsb")
         }
     }
 }

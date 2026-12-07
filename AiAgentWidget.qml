@@ -1179,6 +1179,8 @@ AbstractBackgroundWidget {
     }
 
     OrbCompanion {}
+    // Every style is read at the start: the folder iNiR loads from may be gone when another is picked (see WidgetFiles).
+    readonly property var _styles: ["Bubbles", "Console", "Orb", "Spotlight", "Journal", "Instrument"].map(s => Qt.createComponent(Qt.resolvedUrl("styles/" + s + "Style.qml"), Component.Asynchronous, root))
 
     onWidgetBusyChanged: if (root.widgetBusy) CopilotLink.last = root
     Component.onCompleted: {

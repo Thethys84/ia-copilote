@@ -1,6 +1,6 @@
 # Installing IA Copilote from GitHub
 
-This guide installs **version 1.2.1**. The widget is not in the iNiR Hub yet, so `inir hub install` does not find it.
+This guide installs **version 1.2.2**. The widget is not in the iNiR Hub yet, so `inir hub install` does not find it.
 
 ## 1. Check the requirements
 
@@ -13,7 +13,7 @@ This guide installs **version 1.2.1**. The widget is not in the iNiR Hub yet, so
 
 ```bash
 mkdir -p ~/.config/inir/widgets
-git clone --branch v1.2.1 https://github.com/Thethys84/ia-copilote.git ~/.config/inir/widgets/ia-copilote
+git clone --branch v1.2.2 https://github.com/Thethys84/ia-copilote.git ~/.config/inir/widgets/ia-copilote
 inir restart
 ```
 

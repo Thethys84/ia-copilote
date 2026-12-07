@@ -1,7 +1,7 @@
 {
     "name": "IA Copilote",
     "icon": "psychology",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "author": "Thethys",
     "description": "Multi-backend AI copilot interface (LM Studio, Ollama, OpenAI-compatible) in six styles (Bubbles, Console, Orb, Spotlight, Journal, Instrument) that wear the active iNiR family and design, with visual context token selection, quick prompts and Markdown export. Supports three command execution modes: restricted (strict read-only whitelist), full (all commands require interactive user confirmation), and turbo (every command runs at once in a shell, sudo through the desktop password window; only commands suggested after a web search ask first).",
     "category": "system",

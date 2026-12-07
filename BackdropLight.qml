@@ -19,5 +19,5 @@ ShaderEffect {
     readonly property color color: drive.tint
     readonly property color ink: drive.w.surfaceInk
     visible: shown > 0.001 && width > 0 && height > 0
-    fragmentShader: Qt.resolvedUrl("shaders/Backdrop.frag.qsb")
+    fragmentShader: WidgetFiles.url("shaders/Backdrop.frag.qsb")
 }

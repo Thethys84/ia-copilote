@@ -80,7 +80,7 @@ Item {
                 y: -height / 2
                 width: beam.span
                 height: 40 * beam.k
-                fragmentShader: Qt.resolvedUrl("shaders/WebBeam.frag.qsb")
+                fragmentShader: WidgetFiles.url("shaders/WebBeam.frag.qsb")
             }
         }
     }
@@ -123,7 +123,7 @@ Item {
             readonly property real flash: beam.flash
             readonly property real time: beam.time
             readonly property color color: beam.w.colAccent
-            fragmentShader: Qt.resolvedUrl("shaders/AnswerGlow.frag.qsb")
+            fragmentShader: WidgetFiles.url("shaders/AnswerGlow.frag.qsb")
         }
     }
     // The frame's top edge: the light spreads from where the beam strikes.

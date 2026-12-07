@@ -101,7 +101,7 @@ Item {
                 y: -height / 2
                 width: ray.span
                 height: 22 * ray.k
-                fragmentShader: Qt.resolvedUrl("shaders/WebBeam.frag.qsb")
+                fragmentShader: WidgetFiles.url("shaders/WebBeam.frag.qsb")
             }
         }
     }

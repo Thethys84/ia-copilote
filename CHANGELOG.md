@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.2] - 2026-12-07
+
+- **Fixed**: after the widgets were reloaded, opening iNiR's Settings window stopped the answers (communication error, code 2) and the moving background.
+
 ## [1.2.1] - 2026-12-07
 
 - **Orb on the desktop**: the orb widget now comes with IA Copilote. A switch in the settings and the edit sheet adds it to the desktop or takes it away; no command to type.

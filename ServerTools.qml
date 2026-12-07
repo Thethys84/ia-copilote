@@ -10,7 +10,7 @@ Item {
     property var backend: null              // the active backend
     property string saveScript: ""
     readonly property string _file: Quickshell.env("HOME") + "/.config/inir/iris-ai-web.json"
-    readonly property string _script: Qt.resolvedUrl("scripts/ai/iris_ai_web.py").toString().replace(/^file:\/\//, "")
+    readonly property string _script: WidgetFiles.path("scripts/ai/iris_ai_web.py")
 
     // { id, name, url, key, on, kind, tools }. kind, from the last test that worked: "tools" (searches and reads pages),
     // "searxng", "mcp", "openapi" (these two bring their own `tools`).
