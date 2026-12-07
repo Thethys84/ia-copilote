@@ -2,6 +2,10 @@
 
 Multi-backend desktop AI assistant and copilot widget (LM Studio, Ollama, OpenWebUI, and OpenAI-compatible servers) for the iNiR / Quickshell desktop shell.
 
+## Installation
+
+See [INSTALL.md](INSTALL.md) to install, update or remove the widget.
+
 ## Widget Identifier
 
 - **Widget folder ID**: `ia-copilote`
@@ -55,7 +59,7 @@ The Python runner exposes two tools to the model (`web_search` and `execute_bash
 - **`full`**: every command requires explicit user confirmation before execution, except commands previously saved via "Always allow" (which is never available for privileged commands).
 - **`turbo`**: a pass for everything: nothing is turned down and nothing is asked. Every command (privilege escalation, pipes and redirections, files outside the read list) runs at once in a `bash` shell. The one exception is a command the agent suggests after a web search, since a web page can slip one to the model: that one is shown in the widget first. A leading `sudo` goes through `pkexec`, so the password is asked in the desktop's polkit window. Use turbo only with a model you trust: it can change or delete anything your account can. Commands cannot be interactive and stop after 5 minutes.
 - "Always allow" is never offered or permitted for privilege-escalation commands.
-- Privilege-escalation commands are never executed automatically in any mode.
+- Privilege-escalation commands are refused in `restricted` and always need your confirmation in `full`. In `turbo` they start without a confirmation in the widget.
 
 ## Settings
 
