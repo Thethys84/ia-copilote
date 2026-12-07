@@ -39,6 +39,7 @@ IrisWidgetFace {
         anchors.top: parent.top
         height: root.dp(20)
         glyph: "psychology"
+        tint: root.widget.familyAccents ? root.widget.colAccent : root.accent
         text: root.widget.widgetTitle
         trailing: root.small ? "" : root.widget.widgetStatusText
     }

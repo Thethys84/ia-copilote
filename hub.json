@@ -1,7 +1,10 @@
 {
     "$schema": "../../schema/hub.schema.json",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "changes": {
+        "1.2.3": [
+            "Fixed: with the iRiS or Prism design in another family, the widget kept the colours of an old wallpaper."
+        ],
         "1.2.2": [
             "Fixed answers stopping (code 2) when iNiR's Settings window opened after a widget reload"
         ],

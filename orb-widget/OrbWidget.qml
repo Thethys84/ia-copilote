@@ -4,6 +4,7 @@ import QtQuick
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.shared.background.widgets
 import "../ia-copilote" as Copilot
 
@@ -58,10 +59,13 @@ AbstractBackgroundWidget {
     readonly property bool lowEnd: root.source?.lowEnd ?? false
     readonly property bool designIris: root.design === "iris"
     readonly property bool designPrism: root.design === "prism"
+    // iRiS's palette is old while another family is active (see AiAgentWidget).
+    readonly property bool familyAccents: root.ownColours && Plugins.active !== "iris" && root.look?.paletteName === "wallpaper"
+    function familyInk(tint: color): color { return ColorUtils.readableAccentInk(tint, root.accentBackdrop, 4.5, root.widgetInk) }
     readonly property color surfaceInk: (root.ownColours ? null : root.source?.surfaceInk) ?? root.widgetInk
-    readonly property color colAccent: (root.ownColours ? null : root.source?.colAccent) ?? root.widgetAccentVisible
-    readonly property color colEdge: (root.ownColours ? null : root.source?.colEdge) ?? root.widgetAccent2Visible
-    readonly property color colThinking: (root.ownColours ? null : root.source?.colThinking) ?? root.widgetAccent3Visible
+    readonly property color colAccent: (root.ownColours ? null : root.source?.colAccent) ?? (root.familyAccents ? root.familyInk(FamilyStyle.accent) : root.widgetAccentVisible)
+    readonly property color colEdge: (root.ownColours ? null : root.source?.colEdge) ?? (root.familyAccents ? root.familyInk(FamilyStyle.secondaryAccent) : root.widgetAccent2Visible)
+    readonly property color colThinking: (root.ownColours ? null : root.source?.colThinking) ?? (root.familyAccents ? root.familyInk(Appearance.colors.colTertiary) : root.widgetAccent3Visible)
     readonly property bool animationDisabled: GameMode.active || Appearance.gameModeMinimal || GlobalStates.screenLocked || !root.motionActive
     readonly property int motionMove: FamilyStyle.motionEnabled ? FamilyStyle.moveDuration : 0
     readonly property bool eased: !root.animationDisabled && root.motionMove > 0

@@ -11,6 +11,7 @@ PrismFolder {
     id: root
 
     tabGlyph: "psychology"
+    shelf: root.nothing ? root.signal : root.widget.familyAccents ? root.widget.colAccent : root.accent
     tabText: root.widget.widgetTitle
     // The slab's flap holds one short text: the model in the Orb style (the orb itself shows the work), else the status.
     flapText: root.small ? "" : root.widget.modelOnHead ? root.widget.modelLabel : root.widget.widgetStatusText

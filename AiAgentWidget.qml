@@ -622,10 +622,14 @@ AbstractBackgroundWidget {
     readonly property color surfaceInk: root.widgetInk
     readonly property color inkMuted: root.widgetInkMuted
     readonly property color inkSubtle: root.widgetInkSubtle
-    readonly property color colAccent: root.widgetAccentVisible
-    readonly property color colEdge: root.widgetAccent2Visible
-    readonly property color colThinking: root.widgetAccent3Visible
-    readonly property color colWarning: root.widgetSemanticForeground("warning")
+    // iRiS solves its palette only while it is the active family: worn in another one, its wallpaper colours stay those of an
+    // old wallpaper. The accents then come from the active family. A palette picked in iRiS (mono, spectrum…) is kept.
+    readonly property bool familyAccents: root.designed && Plugins.active !== "iris" && root.look?.paletteName === "wallpaper"
+    function familyInk(tint: color): color { return ColorUtils.readableAccentInk(tint, root.accentBackdrop, 4.5, root.widgetInk) }
+    readonly property color colAccent: root.familyAccents ? root.familyInk(FamilyStyle.accent) : root.widgetAccentVisible
+    readonly property color colEdge: root.familyAccents ? root.familyInk(FamilyStyle.secondaryAccent) : root.widgetAccent2Visible
+    readonly property color colThinking: root.familyAccents ? root.familyInk(Appearance.colors.colTertiary) : root.widgetAccent3Visible
+    readonly property color colWarning: root.familyAccents ? root.colAccent : root.widgetSemanticForeground("warning")
     readonly property color colError: root.widgetSemanticForeground("signal")
     readonly property color colSuccess: ColorUtils.ensureReadable(FamilyStyle.success, root.widgetPlateColor, 4.5)
     readonly property color colBadgeBg: FamilyStyle.raised

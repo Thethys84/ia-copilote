@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.3] - 2026-12-07
+
+- **Fixed, colours**: with the iRiS or Prism design in another family, the widget kept the colours of an old wallpaper; it now takes the active family's accent.
+
 ## [1.2.2] - 2026-12-07
 
 - **Fixed**: after the widgets were reloaded, opening iNiR's Settings window stopped the answers (communication error, code 2) and the moving background.
