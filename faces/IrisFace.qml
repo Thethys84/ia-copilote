@@ -21,7 +21,18 @@ IrisWidgetFace {
         root.widget.leaveFace(root)
     }
 
+    // The room between the title and the status, for the model.
+    TextMetrics { id: titleSize; font.pixelSize: root.px(12.5); font.weight: Font.DemiBold; font.family: root.fontMain; text: header.text }
+    TextMetrics { id: factSize; font.pixelSize: root.px(11.5); font.family: root.fontMain; text: header.trailing }
+    Binding {
+        target: root.widget
+        property: "faceHead"
+        restoreMode: Binding.RestoreNone
+        value: ({ y: root.padding + root.dp(10), left: root.padding + root.dp(34) + titleSize.width, right: root.width - root.padding - root.dp(12) - factSize.width })
+    }
+
     FaceHeader {
+        id: header
         face: root
         anchors.left: parent.left
         anchors.right: parent.right
@@ -31,4 +42,6 @@ IrisWidgetFace {
         text: root.widget.widgetTitle
         trailing: root.small ? "" : root.widget.widgetStatusText
     }
+    Binding { target: root.widget; property: "faceGlassTop"; restoreMode: Binding.RestoreNone; value: 0 }
+    Binding { target: root.widget; property: "faceGlassRadius"; restoreMode: Binding.RestoreNone; value: root.radius }
 }

@@ -18,7 +18,7 @@ Item {
     property bool italic: false
     property color ink: wait.w.surfaceInk
     property color glow: wait.w.copilotService.isReasoning ? wait.w.colThinking : wait.w.colAccent
-    readonly property bool moving: wait.visible && !wait.w.animationDisabled
+    readonly property bool moving: wait.visible && !wait.w.animationDisabled && !wait.w.lowEnd
 
     implicitWidth: base.implicitWidth
     implicitHeight: base.implicitHeight

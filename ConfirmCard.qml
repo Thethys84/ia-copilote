@@ -75,6 +75,7 @@ Rectangle {
             implicitHeight: cmdLabel.implicitHeight + 10
             StyledText {
                 id: cmdLabel
+                textFormat: Text.PlainText     // never as HTML: what is shown must be what runs
                 anchors.fill: parent
                 anchors.margins: 5
                 text: copilotService.pendingConfirmation ? copilotService.pendingConfirmation.command : ""

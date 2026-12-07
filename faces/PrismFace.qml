@@ -12,7 +12,14 @@ PrismFolder {
 
     tabGlyph: "psychology"
     tabText: root.widget.widgetTitle
-    flapText: root.small ? "" : root.widget.widgetStatusText
+    // The slab's flap holds one short text: the model in the Orb style (the orb itself shows the work), else the status.
+    flapText: root.small ? "" : root.widget.modelOnHead ? root.widget.modelLabel : root.widget.widgetStatusText
+    Binding {
+        target: root.widget
+        property: "faceHead"
+        restoreMode: Binding.RestoreNone
+        value: root.small ? null : ({ fact: true, y: root.factY, left: root.width - root.inset - root.factRoom, right: root.width - root.inset })
+    }
     lightPass: root.widget.widgetBusy ? 1 : 0.4
 
     Component.onCompleted: {
@@ -25,4 +32,6 @@ PrismFolder {
         root.widget.placeFaceBody(-1, -1, -1)
         root.widget.leaveFace(root)
     }
+    Binding { target: root.widget; property: "faceGlassTop"; restoreMode: Binding.RestoreNone; value: ["quiet", "beam"].includes(root.form) ? 0 : root.paneTop }
+    Binding { target: root.widget; property: "faceGlassRadius"; restoreMode: Binding.RestoreNone; value: ["quiet", "beam"].includes(root.form) ? root.slabRadius : root.pick(13, 14, 16) }
 }

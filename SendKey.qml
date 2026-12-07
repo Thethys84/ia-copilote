@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
 
@@ -27,8 +28,8 @@ Rectangle {
         anchors.centerIn: parent
         text: key.busy ? "stop" : "arrow_upward"
         iconSize: Math.round(17 * key.w.scaleFactor)
-        color: key.busy ? ColorUtils.ensureReadable("#ffffff", key.w.colError, 4.5)
-            : key.w.designIris ? (key.ready ? ColorUtils.ensureReadable("#ffffff", key.w.colAccent, 4.5) : key.w.colAccent)
+        color: key.busy ? ColorUtils.ensureReadable(Appearance.colors.colOnError, key.w.colError, 4.5)
+            : key.w.designIris ? (key.ready ? ColorUtils.ensureReadable(Appearance.colors.colOnPrimary, key.w.colAccent, 4.5) : key.w.colAccent)
             : ColorUtils.applyAlpha(key.w.surfaceInk, key.ready ? 1 : 0.6)
     }
     HoverHandler { cursorShape: Qt.PointingHandCursor }

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
 
@@ -12,11 +13,11 @@ Item {
     signal copyRequested(string text)
 
     property string markdownText: ""
-    property color textColor: "#ffffff"
-    property color textMutedColor: "#abb2bf"
-    property color accentColor: "#61afef"
-    property color bgBlockColor: "#282c34"
-    property color borderBlockColor: "#3e4451"
+    property color textColor: Appearance.colors.colText
+    property color textMutedColor: Appearance.colors.colSubtext
+    property color accentColor: Appearance.colors.colPrimary
+    property color bgBlockColor: Appearance.colors.colLayer2
+    property color borderBlockColor: Appearance.colors.colOutlineVariant
     property real scaleFactor: 1.0
     property int baseFontSize: 12
     property string fontFamily: Qt.application.font.family
@@ -54,6 +55,30 @@ Item {
         return s
     }
 
+    // A terminal prints text, not markdown (Console): the emphasis marks go, code and lists stay as written; tables are drawn.
+    property bool terminal: false
+    property string cursor: ""                  // after the last word, in a terminal
+    function plain(t: string): string {
+        return t.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/__([^_\n]+)__/g, "$1")
+            .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1$2").replace(/`([^`\n]+)`/g, "$1").replace(/^#{1,6}\s+/gm, "")
+    }
+
+    function tableStarts(lines: var, i: int): bool {
+        const line = lines[i].trim(), next = (lines[i + 1] ?? "").trim()
+        if (line.length > 1 && line.startsWith("|") && line.endsWith("|")) return true
+        return line.includes("|") && next.includes("|") && /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/.test(next)
+    }
+    // After its line of dashes a table takes any row with a bar; a row still arriving may lack its last one.
+    function tableGoesOn(line: string, ruled: bool): bool {
+        const t = line.trim()
+        return t.startsWith("|") || (t.includes("|") && !t.startsWith("```") && (ruled || /^[ |:-]+$/.test(t)))
+    }
+    // "\\|" is a bar in the text, not between two cells.
+    function tableCells(line: string): var {
+        const bare = line.trim().replace(/\\\|/g, "\u0001").replace(/^\|/, "").replace(/\|$/, "")
+        return bare.split("|").map(c => c.replace(/\u0001/g, "|").trim())
+    }
+
     function parseBlocks(raw: string): var {
         if (!raw) return []
         const lines = raw.split("\n")
@@ -66,14 +91,14 @@ Item {
             const trimmed = line.trim()
 
             // 1. Horizontal Rule (***, ---, ___)
-            if (/^(\*{3,}|-{3,}|_{3,})$/.test(trimmed)) {
+            if (!root.terminal && /^(\*{3,}|-{3,}|_{3,})$/.test(trimmed)) {
                 blocks.push({ type: "hr" })
                 i++
                 continue
             }
 
             // 2. Code Block
-            if (trimmed.startsWith("```")) {
+            if (!root.terminal && trimmed.startsWith("```")) {
                 const lang = trimmed.slice(3).trim()
                 const codeLines = []
                 i++
@@ -95,20 +120,10 @@ Item {
                 continue
             }
 
-            // 3. Table (GFM)
-            if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
-                const tableLines = [trimmed]
-                i++
-                while (i < n && lines[i].trim().startsWith("|") && lines[i].trim().endsWith("|")) {
-                    tableLines.push(lines[i].trim())
-                    i++
-                }
-                const rows = []
-                for (let t = 0; t < tableLines.length; t++) {
-                    const parts = tableLines[t].split("|")
-                    const cells = parts.slice(1, parts.length - 1).map(c => c.trim())
-                    rows.push(cells)
-                }
+            // 3. Table (GFM): a row of bars, or any row over a line of dashes
+            if (root.tableStarts(lines, i)) {
+                const rows = [root.tableCells(lines[i++])]
+                while (i < n && root.tableGoesOn(lines[i], rows.length > 1)) rows.push(root.tableCells(lines[i++]))
                 const isSep = r => r.length > 0 && r.every(c => /^:?-+:?$/.test(c))
                 let headers = []
                 let dataRows = []
@@ -137,15 +152,14 @@ Item {
             }
 
             // 4. Regular Text
+            let fenced = root.terminal && trimmed.startsWith("```")
             const textLines = [line]
             i++
             while (i < n) {
                 const nextTrim = lines[i].trim()
-                if (nextTrim.startsWith("```") ||
-                    /^(\*{3,}|-{3,}|_{3,})$/.test(nextTrim) ||
-                    (nextTrim.startsWith("|") && nextTrim.endsWith("|"))) {
-                    break
-                }
+                if (root.terminal && nextTrim.startsWith("```")) fenced = !fenced
+                if (!fenced && root.tableStarts(lines, i)) break
+                if (!root.terminal && (nextTrim.startsWith("```") || /^(\*{3,}|-{3,}|_{3,})$/.test(nextTrim))) break
                 textLines.push(lines[i])
                 i++
             }
@@ -157,7 +171,14 @@ Item {
         return blocks
     }
 
-    readonly property var blocks: parseBlocks(root.markdownText)
+    readonly property var blocks: {
+        const list = parseBlocks(root.markdownText)
+        if (root.cursor.length === 0) return list
+        const last = list[list.length - 1]
+        if (last?.type === "text") last.content += " " + root.cursor
+        else list.push({ type: "text", content: root.cursor })
+        return list
+    }
 
     ColumnLayout {
         id: mainCol
@@ -165,10 +186,12 @@ Item {
         spacing: Math.round(6 * root.scaleFactor)
 
         Repeater {
-            model: root.blocks
+            // By number: the blocks already there stay while the answer grows.
+            model: root.blocks.length
             delegate: Item {
                 id: blockDelegate
-                required property var modelData
+                required property int index
+                readonly property var modelData: root.blocks[blockDelegate.index] ?? ({ type: "" })
                 Layout.fillWidth: true
                 implicitHeight: blockCol.implicitHeight
 
@@ -197,6 +220,7 @@ Item {
 
                         Text {
                             id: codeText
+                            textFormat: Text.PlainText
                             anchors.fill: parent
                             anchors.margins: Math.round(8 * root.scaleFactor)
                             font.family: "monospace"
@@ -298,9 +322,9 @@ Item {
                                             Layout.fillHeight: true
                                             Layout.minimumWidth: Math.round(90 * root.scaleFactor)
                                             implicitHeight: Math.max(Math.round(28 * root.scaleFactor), cellText.implicitHeight + 12)
-                                            color: (dataRowLayout.index % 2 === 0) ? root.bgBlockColor : Qt.rgba(root.bgBlockColor.r, root.bgBlockColor.g, root.bgBlockColor.b, 0.7)
+                                            color: (dataRowLayout.index % 2 === 0) ? root.bgBlockColor : Qt.alpha(root.bgBlockColor, root.bgBlockColor.a * 0.4)
                                             border.width: 1
-                                            border.color: Qt.rgba(root.borderBlockColor.r, root.borderBlockColor.g, root.borderBlockColor.b, 0.3)
+                                            border.color: Qt.alpha(root.borderBlockColor, Math.min(0.3, root.borderBlockColor.a))
                                             radius: 3
                                             clip: true
 
@@ -331,9 +355,9 @@ Item {
                     Text {
                         visible: modelData.type === "text"
                         Layout.fillWidth: true
-                        textFormat: Text.StyledText
-                        text: modelData.type === "text" ? root.sanitizeText(modelData.content) : ""
-                        wrapMode: Text.WordWrap
+                        textFormat: root.terminal ? Text.PlainText : Text.StyledText
+                        text: modelData.type !== "text" ? "" : root.terminal ? root.plain(modelData.content) : root.sanitizeText(modelData.content)
+                        wrapMode: root.terminal ? Text.Wrap : Text.WordWrap
                         font.family: root.fontFamily
                         font.pixelSize: Math.round(root.baseFontSize * root.scaleFactor)
                         color: root.textColor

@@ -1,12 +1,46 @@
 {
-    "version": "1.1.0",
-    "changes": {"1.1.0": ["Six styles : Bulles, Console, Orbe, Projecteur, Journal, Instrument", "Les styles prennent l'allure des designs iRiS et Prisme ; couleurs et polices viennent de la famille iNiR active (les préréglages Mocha, Nord, Slate, Clair sont retirés)", "Taille libre dans les designs de famille, section Taille dans les réglages", "Export dans le dossier choisi, avec notification ; correction des exports vides", "Saisie au clavier autonome, animation plus légère"], "1.0.1": ["Thème propre au widget (Mocha, Nord, Slate, Clair ou Suivre iNiR) et taille du texte ; le matériau (verre, flou) suit toujours iNiR", "Capture du raisonnement depuis le flux, réglages d'affichage du raisonnement et de l'animation", "Traductions français et espagnol", "Retrait de l'estimation mémoire dans le sélecteur de contexte"], "1.0.0":["Copilote IA local multi-backend autonome avec modes d'exécution shell sécurisés (restricted, full, turbo) et garde-fous adaptatifs"]},
-    "summary": "Copilote IA local multi-backend (LM Studio, Ollama, OpenAI-compatible) en six styles, avec modes shell sécurisés",
-    "authors": ["Thethys"],
+    "$schema": "../../schema/hub.schema.json",
+    "version": "1.2.0",
+    "changes": {
+        "1.2.0": [
+            "Eight orb looks, and a beam to the frame for each web search",
+            "Six moving backgrounds, with Animations and Low-end PC switches",
+            "Web search on your own server, which can also read pages and PDFs",
+            "Tools from your MCP servers and skills from Open WebUI",
+            "Tables in every style",
+            "Fixes for saved settings, streaming, errors and API keys"
+        ],
+        "1.1.0": [
+            "Six styles: Bubbles, Console, Orb, Spotlight, Journal, Instrument",
+            "Wears the iRiS and Prism designs, with colours and fonts from the active iNiR family",
+            "Free size in family designs, with a Size section in its settings",
+            "Markdown export to the folder you pick, with a notification when it is written",
+            "Notifications when an answer is ready or a command waits for you; slash commands such as /clear",
+            "Turbo mode runs what you ask without asking back"
+        ]
+    },
+    "summary": "Chat with your own AI model and let it run commands on your computer",
+    "authors": [
+        "Thethys84"
+    ],
     "license": "GPL-3.0",
-    "tags": ["ai", "llm", "assistant", "local"],
-    "permissions": ["process", "network", "files"],
-    "hosts": ["duckduckgo.com", "wikipedia.org", "api.openai.com"],
+    "tags": [
+        "ai",
+        "llm",
+        "assistant",
+        "local",
+        "chat"
+    ],
+    "permissions": [
+        "process",
+        "network",
+        "files"
+    ],
+    "hosts": [
+        "duckduckgo.com",
+        "wikipedia.org",
+        "api.openai.com"
+    ],
     "minInir": "3.2.0",
     "preview": "preview.webp"
 }

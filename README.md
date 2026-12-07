@@ -25,7 +25,7 @@ Pick one with the **Style** row of the widget's edit sheet (page Look). Every st
 
 - **Bubbles**: a messenger. Your questions on the right, answers on the left, the command mode and quick prompts as chips above a pill to write in.
 - **Console**: a terminal in the monospace font. The session reads as a log, reasoning as `#` comments.
-- **Orb**: the synaptic network as a turning sphere that spins faster while tokens flow, with the latest answer under it.
+- **Orb**: a ball of glass and plasma in a turning sphere of fine points that spins faster while tokens flow (**Orb look** in the settings also offers Synapse, Mercury, Singularity, Aurora, Crystal, NiHiL and the first orb, Network; **Low-end PC**, under Appearance, draws them in 2D and lightens the animations of every style), with the question inside and the latest answer under it. After an answer the points circle the bubble (40 seconds by default, **Orbit after an answer** in the settings), then it shrinks and they line up around it. Each web search sends a beam from a fixed anchor to the widget's frame and back. The answer pours down a beam into its own frame.
 - **Spotlight**: a floating search bar. The answer and the quick prompts show as results.
 - **Journal**: an editorial page. The question is the headline, the answer the article, earlier questions sit under *Previously*.
 - **Instrument**: gauges for speed, context (estimated) and time to first token, then the answer.
@@ -53,7 +53,13 @@ All three store the size in the same place (the screen's layout for the active f
 
 ## Command Execution Modes
 
-The Python runner exposes two tools to the model (`web_search` and `execute_bash`). Shell command execution is governed by three modes:
+The Python runner gives the model `web_search` and `execute_bash`. More come from your servers (**Settings > Tools and skills**; kept in `~/.config/inir/iris-ai-web.json`, readable by you only):
+
+- Web search: a SearXNG with its JSON format on gives real search results. A [pi-web-access](https://www.npmjs.com/package/pi-web-access) exposed over HTTP (for example with `mcpo`) adds `read_page` (pages, PDFs, GitHub repositories). Nothing set, or the server off: basic search.
+- MCP servers: streamable HTTP, or any OpenAPI tool server such as `mcpo`, which also bridges the MCP servers that are local commands. Their tools are listed when the page tests them (40 at most). A tool that declares itself read-only runs at once; the others ask first, except in turbo. Even in turbo they ask once text from outside (a page, a tool's answer, another account's skill) is in the conversation.
+- `use_skill`, when the backend is an Open WebUI with skills. Only their names and descriptions go with each question; a skill's text is loaded when the model needs it or when the question starts with `/its-id`. Each can be turned off for the widget, and a new one added to the server, from the same page. A skill never changes the command mode. In turbo, after a skill written by another account of the server or the answer of an MCP tool, commands ask first, as after a web search or a page.
+
+Shell command execution is governed by three modes:
 
 - **`restricted`** *(default)*: only strictly whitelisted read-only commands are executed. Any privilege escalation (`sudo`, `doas`, `pkexec`, `su`, `sudoedit`, `machinectl`, `systemd-run`, `runuser`, `chroot`) is immediately refused without prompting for confirmation.
 - **`full`**: every command requires explicit user confirmation before execution, except commands previously saved via "Always allow" (which is never available for privileged commands).
@@ -67,7 +73,7 @@ The in-widget settings panel provides:
 
 - **Enable model reasoning (`<think>`)** (`reasoningActive`): instructs reasoning-capable models to enable or disable step-by-step reasoning in requests (`enableReasoning` / `reasoning_effort`).
 - **Show reasoning text** (`showReasoningText`): controls whether captured reasoning (`reasoning_content` or `<think>` blocks) is displayed above the answer bubble. Available even before the first response.
-- **Show neural animation** (`showNeuralViz`): enables or disables the live synaptic network canvas; when turned off, the animation timer stops so it uses no CPU.
+- **Animations** (option `animations`, also in the edit sheet with **Low-end PC** and **Moving background**): turns off every animation of the widget: the orb and the answers stay still, the moving background is hidden, and nothing is redrawn at rest or at work. The separate orb widget keeps its own.
 - **Backend Management**: add, edit, test, enable/disable, and switch between local or remote LLM backends.
 - **Quick Prompts**: manage reusable prompt presets shown as chips above the input bar.
 - **Appearance**: text size (85 % to 125 %).
@@ -112,7 +118,6 @@ Other user state is stored under `~/.config/inir/`:
 - `~/.config/inir/iris-ai-quickprompts.json` — custom quick prompts
 - `~/.config/inir/iris-ai-reasoning.txt` — model reasoning toggle (`1` / `0`)
 - `~/.config/inir/iris-ai-show-reasoning-text.txt` — show reasoning text toggle (`1` / `0`)
-- `~/.config/inir/iris-ai-show-neural-viz.txt` — show neural animation toggle (`1` / `0`)
 - `~/.config/inir/iris-ai-node-count.txt` — synaptic canvas node count
 - `~/.config/inir/iris-ai-model.txt` — last selected model ID
 - `~/.config/inir/iris-ai-context.txt` — selected context length (LM Studio and Ollama only)
@@ -135,11 +140,12 @@ Runner status and security messages (`scripts/ai/iris-ai-runner.py`) support `en
 - `AiAgentWidget.qml`: main widget: loads the style, holds size, pages and the design it wears.
 - `styles/`: the six styles (`BubblesStyle.qml`, `ConsoleStyle.qml`, `OrbStyle.qml`, `SpotlightStyle.qml`, `JournalStyle.qml`, `InstrumentStyle.qml`).
 - `faces/`: the family faces (`NihilFace.qml`, `IrisFace.qml`, `PrismFace.qml`).
-- Shared pieces: `PromptField.qml`, `SendKey.qml`, `IconButton.qml`, `AnswerText.qml`, `MarkdownBlock.qml` (Markdown renderer), `WaitingLabel.qml`, `CommandNotices.qml` and `ConfirmCard.qml` (command confirmation), `Badge.qml`, `Beam.qml`, `Caps.qml`.
-- `NeuralField.qml`: the synaptic network animation.
+- Shared pieces: `PromptField.qml`, `SendKey.qml`, `Orb.qml` (3D, with `shaders/`, compiled by `scripts/dev/build-shaders.sh`), `OrbFlat.qml` (its 2D version), `OrbSynapse.qml` and `OrbNeurons.qml` (Synapse), `OrbScene.qml` and `SceneSketch.qml` (Mercury, Singularity, Aurora, Crystal, NiHiL, and their 2D versions), `OrbNetwork.qml` (the first orb), `WebRays.qml` and `WebRay.qml` (the Orb's web searches), `IconButton.qml`, `AnswerText.qml`, `MarkdownBlock.qml` (Markdown renderer), `WaitingLabel.qml`, `CommandNotices.qml` and `ConfirmCard.qml` (command confirmation), `Badge.qml`, `Beam.qml`, `Caps.qml`.
+- `Backdrop.qml`, `BackdropLight.qml` and `shaders/Backdrop.frag`: the moving background of every style but Orb (option `backdrop`). `NeuralField.qml`: the flat network that replaces it without shaders.
 - `KeyboardBridge.qml`: the prompt field's own input surface (see [Keyboard Input](#keyboard-input)).
 - `SettingsPanel.qml`, `ModelSelector.qml`, `BackendEditor.qml`, `QuickPromptEditor.qml`: the settings, model, backend and quick prompt pages.
 - `CopilotService.qml`: autonomous non-singleton service orchestrating backends, history, export and SSE streaming.
+- `ServerTools.qml`, `ServerToolsPage.qml`, `scripts/ai/iris_ai_web.py` (web search, skills), `iris_ai_mcp.py` (MCP and OpenAPI tools) and `iris_ai_http.py`: what comes from the user's servers.
 - `scripts/ai/iris-ai-runner.py`: Python runner handling HTTP/SSE communication, web search, and command execution guardrails.
 - `translations/`: JSON translation catalogues loaded automatically by iNiR.
 

@@ -22,7 +22,7 @@ Item {
     readonly property color ink: style.w.surfaceInk
     readonly property real k: style.w.scaleFactor
     readonly property real gap: Math.round(8 * style.k)
-    readonly property color onAccent: ColorUtils.ensureReadable("#ffffff", style.w.colAccent, 4.5)
+    readonly property color onAccent: ColorUtils.ensureReadable(Appearance.colors.colOnPrimary, style.w.colAccent, 4.5)
     readonly property bool iris: style.w.designIris
     readonly property bool prism: style.w.designPrism
     readonly property real bubbleRadius: style.iris ? Math.round(20 * style.k) : Math.min(style.w.radiusCard, Math.round(16 * style.k))
@@ -106,6 +106,7 @@ Item {
                 id: mineText
                 width: parent.width
                 padding: style.prism ? 0 : Math.round(9 * style.k)
+                textFormat: Text.PlainText
                 text: mine.text
                 wrapMode: Text.Wrap
                 font.pixelSize: Math.round((style.prism ? style.w.typeTitle : style.w.typeLabel) * style.k)
@@ -183,6 +184,7 @@ Item {
                 StyledText {
                     visible: theirs.live && copilotService.isReasoning && copilotService.showReasoningText && copilotService.reasoningText.length > 0
                     Layout.fillWidth: true
+                    textFormat: Text.PlainText
                     text: copilotService.reasoningText.slice(-240)
                     font.pixelSize: Math.round(style.w.typeFootnote * style.k)
                     font.italic: true
@@ -477,7 +479,7 @@ Item {
                         anchors.centerIn: parent
                         text: copilotService.isGenerating ? "stop" : "arrow_upward"
                         iconSize: Math.round(16 * style.k)
-                        color: copilotService.isGenerating ? ColorUtils.ensureReadable("#ffffff", style.w.colError, 4.5)
+                        color: copilotService.isGenerating ? ColorUtils.ensureReadable(Appearance.colors.colOnError, style.w.colError, 4.5)
                             : field.empty ? ColorUtils.applyAlpha(style.ink, 0.5) : style.onAccent
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }

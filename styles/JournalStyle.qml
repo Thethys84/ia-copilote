@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import qs.services
 import qs.modules.common
 import qs.modules.common.functions
@@ -26,6 +27,7 @@ Item {
     // The page's type: a serif when the system has one; on a designed face, the design's own type.
     readonly property string serif: style.w.designed ? style.w.effectiveFontFamily : "serif"
     readonly property color rule: ColorUtils.applyAlpha(style.ink, 0.16)
+    SystemClock { id: clock; precision: SystemClock.Hours }
 
     ColumnLayout {
         anchors.fill: parent
@@ -44,7 +46,7 @@ Item {
             }
             Item { Layout.fillWidth: true }
             StyledText {
-                text: new Date().toLocaleDateString(Qt.locale(), "ddd d MMM").toUpperCase()
+                text: clock.date.toLocaleDateString(Qt.locale(), "ddd d MMM").toUpperCase()
                 font.pixelSize: Math.round(style.w.typeFootnote * style.k)
                 font.letterSpacing: Math.round(1.2 * style.k)
                 color: ColorUtils.applyAlpha(style.ink, 0.5)
@@ -96,6 +98,7 @@ Item {
                     visible: style.w.hasLiveTurn
                     Layout.fillWidth: true
                     Layout.topMargin: Math.round(4 * style.k)
+                    textFormat: Text.PlainText
                     text: copilotService.lastQuestion
                     font.family: style.serif
                     font.pixelSize: Math.round(style.w.typeTitle * (style.prism ? 1.55 : style.iris ? 1.35 : 1.25) * style.k)
@@ -164,15 +167,18 @@ Item {
                                 id: lead
                                 readonly property string first: {
                                     const t = copilotService.lastAnswer.trim()
-                                    if (t.length === 0 || t.startsWith("#") || t.startsWith("```") || t.startsWith("-") || t.startsWith("|")) return ""
-                                    const cut = t.indexOf("\n\n")
+                                    if (t.length === 0 || t.startsWith("#") || t.startsWith("```") || t.startsWith("-") || t.startsWith("|") || /^[^\n]*\|[^\n]*\n[ |:-]*-[ |:-]*(?:\n|$)/.test(t)) return ""
+                                    // Up to the first blank line, or the first code block, list, table or heading.
+                                    const cut = t.search(/\n\s*\n|\n\s*(?:```|[-*+|#]|\d+[.)])|\n[^\n]*\|[^\n]*\n[ |:-]*-[ |:-]*(?:\n|$)/)
                                     return cut > 0 ? t.slice(0, cut) : t
                                 }
+                                // A whole character: an emoji takes two places.
+                                readonly property string initial: lead.first.length > 0 ? String.fromCodePoint(lead.first.codePointAt(0)) : ""
                                 Layout.fillWidth: true
                                 textFormat: Text.StyledText
-                                text: (style.w.designed ? lead.first.charAt(0).replace(/&/g, "&amp;").replace(/</g, "&lt;")
-                                    : "<font color=\"" + style.w.colAccent + "\"><b>" + lead.first.charAt(0).replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</b></font>")
-                                    + lead.first.slice(1).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+                                text: (style.w.designed ? lead.initial.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                                    : "<font color=\"" + style.w.colAccent + "\"><b>" + lead.initial.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</b></font>")
+                                    + lead.first.slice(lead.initial.length).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br/>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
                                 font.family: style.serif
                                 font.pixelSize: Math.round(style.w.typeLabel * 1.15 * style.k)
                                 lineHeight: 1.12

@@ -18,12 +18,6 @@ Item {
     readonly property var copilotService: w.copilotService
     // How the shared pages (settings, models, backends, quick prompts) dress in this style.
     readonly property var skin: ({ family: style.mono, round: 0.15, caps: false, prefix: "# " })
-    // A terminal prints text, not markdown: the emphasis marks go, code and lists stay as written.
-    function plain(t: string): string {
-        return t.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/__([^_\n]+)__/g, "$1")
-            .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1$2").replace(/`([^`\n]+)`/g, "$1").replace(/^#{1,6}\s+/gm, "")
-    }
-
     readonly property string mono: Appearance.font.family.monospace
     readonly property int size: Math.round(style.w.typeMeta * style.w.scaleFactor)
     readonly property color ink: style.w.surfaceInk
@@ -73,6 +67,14 @@ Item {
         color: style.ink
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
+    }
+    // An answer: its text as it comes, its tables drawn.
+    component Printed: AnswerText {
+        Layout.fillWidth: true
+        w: style.w
+        terminal: true
+        size: style.w.typeMeta
+        fontFamily: style.mono
     }
 
     ColumnLayout {
@@ -151,7 +153,7 @@ Item {
                         required property var modelData
                         past: true
                         Line { text: "❯ " + turn.modelData.q; color: style.prism ? style.ink : style.w.colAccent; font.weight: style.prism ? Font.DemiBold : Font.Normal }
-                        Line { text: style.plain(turn.modelData.a); color: style.ink }
+                        Printed { markdownText: turn.modelData.a }
                     }
                 }
                 Block {
@@ -168,11 +170,7 @@ Item {
                         family: style.mono
                         pixelSize: Math.round(style.w.typeMeta * style.w.scaleFactor)
                     }
-                    Line {
-                        visible: !style.w.awaitingAnswer
-                        text: style.plain(copilotService.lastAnswer) + (copilotService.isGenerating ? " ▌" : "")
-                        color: style.ink
-                    }
+                    Printed { visible: !style.w.awaitingAnswer; markdownText: copilotService.lastAnswer; cursor: copilotService.isGenerating ? "▌" : "" }
                 }
                 CommandNotices { w: style.w; Layout.fillWidth: true }
             }

@@ -372,6 +372,7 @@ Item {
                     StyledText {
                         visible: copilotService.lastQuestion.length > 0
                         Layout.fillWidth: true
+                        textFormat: Text.PlainText
                         text: "› " + copilotService.lastQuestion
                         font.family: style.mono
                         font.pixelSize: Math.round(style.w.typeFootnote * style.k)

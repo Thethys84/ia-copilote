@@ -2,13 +2,12 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The synaptic network drawn while the model works. Two shapes: "field" spreads the nodes over the whole area,
-// "orb" puts them on a turning sphere. Pulses run along the synapses at the pace of the tokens per second.
+// The synaptic network drawn while the model works. The nodes are spread over the whole
+// area and drift; pulses run along the synapses at the pace of the tokens per second.
 // The canvas only repaints while `running`; at rest it keeps its last frame and costs nothing.
 Item {
     id: field
 
-    property string mode: "field"
     property string aiState: "frozen"           // collapsed, frozen, thinking, generating
     property real activity: 0                   // 0 at rest, 1 in full activity (eased by the widget)
     property real assemble: 1                   // 0: gathered in one point, 1: spread
@@ -21,6 +20,7 @@ Item {
     property real tokensPerSecond: 0
     property bool running: false
     property int nodeCount: 36
+    property bool calm: false                   // 15 frames per second
     property real scaleFactor: 1
     property real cornerRadius: 0
     property color nodeColor: "white"
@@ -30,17 +30,15 @@ Item {
 
     readonly property bool thinking: field.aiState === "thinking"
     readonly property bool generating: field.aiState === "generating"
-    readonly property bool orb: field.mode === "orb"
 
     // 30 frames per second in activity, 20 during the fades.
-    readonly property int frameInterval: field.thinking || field.generating ? 33 : 50
+    readonly property int frameInterval: field.calm ? 66 : field.thinking || field.generating ? 33 : 50
 
     function initNetwork(): void { canvas.initNetwork() }
     function triggerBurst(): void { canvas.triggerBurst() }
     function resetClock(): void { canvas.lastTime = 0 }
     function repaint(): void { canvas.requestPaint() }
 
-    onModeChanged: canvas.initNetwork()
     onNodeCountChanged: canvas.initNetwork()
 
     Timer {
@@ -66,7 +64,6 @@ Item {
         property int maxPulses: 48
         property double lastTime: 0
         property int frame: 0
-        property real spin: 0
         property real emitCarry: 0
         property real smoothTps: 0
         property real lastW: 0
@@ -74,9 +71,7 @@ Item {
 
         readonly property real w: field.width
         readonly property real h: field.height
-        readonly property real maxDistance: field.orb
-            ? Math.max(0.55, 1.9 / Math.sqrt(Math.max(12, field.nodeCount) / 4))   // on the unit sphere
-            : Math.max(36.0, 115.0 * Math.sqrt(28.0 / Math.max(12, field.nodeCount))) * field.scaleFactor
+        readonly property real maxDistance: Math.max(36.0, 115.0 * Math.sqrt(28.0 / Math.max(12, field.nodeCount))) * field.scaleFactor
 
         onWChanged: syncSize()
         onHChanged: syncSize()
@@ -99,21 +94,9 @@ Item {
                 const hub = i % 6 === 0
                 const node = { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, phase: Math.random() * Math.PI * 2,
                     flash: 0, hub: hub, radius: hub ? 3.2 : 1.6 + Math.random() * 1.4 }
-                if (field.orb) {
-                    // Evenly spread on the sphere (golden spiral), a little loose so it breathes.
-                    const y = 1 - (i + 0.5) * 2 / count
-                    const r = Math.sqrt(1 - y * y)
-                    const t = i * 2.399963
-                    node.sx = Math.cos(t) * r
-                    node.sy = y
-                    node.sz = Math.sin(t) * r
-                    node.distNorm = 0.5 + node.sz * 0.5
-                    node.pz = 0
-                } else {
-                    node.x = 8 + Math.random() * (w - 16)
-                    node.y = 8 + Math.random() * (h - 16)
-                    node.distNorm = Math.min(1, Math.sqrt((node.x - cx) * (node.x - cx) + (node.y - cy) * (node.y - cy)) / maxD)
-                }
+                node.x = 8 + Math.random() * (w - 16)
+                node.y = 8 + Math.random() * (h - 16)
+                node.distNorm = Math.min(1, Math.sqrt((node.x - cx) * (node.x - cx) + (node.y - cy) * (node.y - cy)) / maxD)
                 list.push(node)
             }
             nodes = list
@@ -126,11 +109,9 @@ Item {
         function syncSize(): void {
             if (w <= 0 || h <= 0) return
             if (nodes.length === 0 || lastW <= 0 || lastH <= 0) { initNetwork(); return }
-            if (!field.orb) {
-                const sx = w / lastW
-                const sy = h / lastH
-                for (const n of nodes) { n.x *= sx; n.y *= sy }
-            }
+            const sx = w / lastW
+            const sy = h / lastH
+            for (const n of nodes) { n.x *= sx; n.y *= sy }
             lastW = w
             lastH = h
             rebuildEdges()
@@ -144,38 +125,26 @@ Item {
             for (let i = 0; i < n; i++) adj.push([])
             const md = maxDistance
             const md2 = md * md
-            if (field.orb) {
-                for (let i = 0; i < n; i++) {
-                    const a = nodes[i]
-                    for (let j = i + 1; j < n; j++) {
-                        const b = nodes[j]
-                        const dx = a.sx - b.sx, dy = a.sy - b.sy, dz = a.sz - b.sz
-                        const d2 = dx * dx + dy * dy + dz * dz
-                        if (d2 < md2) { list.push(i, j, Math.sqrt(d2)); adj[i].push(j); adj[j].push(i) }
-                    }
-                }
-            } else {
-                const cols = Math.max(1, Math.ceil(w / md))
-                const grid = {}
-                for (let i = 0; i < n; i++) {
-                    const key = Math.floor(nodes[i].y / md) * cols + Math.floor(nodes[i].x / md)
-                    ;(grid[key] = grid[key] || []).push(i)
-                }
-                for (let i = 0; i < n; i++) {
-                    const a = nodes[i]
-                    const gx = Math.floor(a.x / md)
-                    const gy = Math.floor(a.y / md)
-                    for (let oy = -1; oy <= 1; oy++) {
-                        for (let ox = -1; ox <= 1; ox++) {
-                            const cell = grid[(gy + oy) * cols + gx + ox]
-                            if (!cell) continue
-                            for (const j of cell) {
-                                if (j <= i) continue
-                                const b = nodes[j]
-                                const dx = a.x - b.x, dy = a.y - b.y
-                                const d2 = dx * dx + dy * dy
-                                if (d2 < md2) { list.push(i, j, Math.sqrt(d2)); adj[i].push(j); adj[j].push(i) }
-                            }
+            const cols = Math.max(1, Math.ceil(w / md))
+            const grid = {}
+            for (let i = 0; i < n; i++) {
+                const key = Math.floor(nodes[i].y / md) * cols + Math.floor(nodes[i].x / md)
+                ;(grid[key] = grid[key] || []).push(i)
+            }
+            for (let i = 0; i < n; i++) {
+                const a = nodes[i]
+                const gx = Math.floor(a.x / md)
+                const gy = Math.floor(a.y / md)
+                for (let oy = -1; oy <= 1; oy++) {
+                    for (let ox = -1; ox <= 1; ox++) {
+                        const cell = grid[(gy + oy) * cols + gx + ox]
+                        if (!cell) continue
+                        for (const j of cell) {
+                            if (j <= i) continue
+                            const b = nodes[j]
+                            const dx = a.x - b.x, dy = a.y - b.y
+                            const d2 = dx * dx + dy * dy
+                            if (d2 < md2) { list.push(i, j, Math.sqrt(d2)); adj[i].push(j); adj[j].push(i) }
                         }
                     }
                 }
@@ -206,14 +175,10 @@ Item {
 
         function triggerBurst(): void {
             if (nodes.length === 0) return
-            // From the nodes nearest the centre (in the orb: the ones facing us).
+            // From the nodes nearest the centre.
             const order = nodes.map((n, i) => i)
-            if (field.orb) {
-                order.sort((a, b) => nodes[b].pz - nodes[a].pz)
-            } else {
-                const d = i => (nodes[i].x - w / 2) * (nodes[i].x - w / 2) + (nodes[i].y - h / 2) * (nodes[i].y - h / 2)
-                order.sort((a, b) => d(a) - d(b))
-            }
+            const d = i => (nodes[i].x - w / 2) * (nodes[i].x - w / 2) + (nodes[i].y - h / 2) * (nodes[i].y - h / 2)
+            order.sort((a, b) => d(a) - d(b))
             for (let k = 0; k < Math.min(3, order.length); k++) {
                 const from = order[k]
                 nodes[from].flash = 1
@@ -237,33 +202,24 @@ Item {
             const friction = Math.pow(0.985, dt)
             const flashDecay = Math.pow(0.90, dt)
 
-            if (field.orb) {
-                // The sphere turns faster with the tokens; slowly while it thinks or waits.
-                spin += (0.004 + 0.02 * Math.min(1, smoothTps / 60) + (field.thinking ? 0.01 : 0)) * field.activity * dt
-                for (const n of nodes) {
-                    n.phase += 0.04 * Math.max(0.2, speedMult) * dt
-                    n.flash = n.flash > 0.01 ? n.flash * flashDecay : 0
-                }
-            } else {
-                const pad = 8
-                for (const n of nodes) {
-                    n.phase += (field.connecting ? 0.03 : 0.04 * Math.max(0.2, speedMult)) * dt
-                    n.flash = n.flash > 0.01 ? n.flash * flashDecay : 0
-                    if (speedMult <= 0.001) continue
-                    n.x += n.vx * speedMult * dt
-                    n.y += n.vy * speedMult * dt
-                    n.vx *= friction
-                    n.vy *= friction
-                    if (Math.abs(n.vx) < 0.10) n.vx += (Math.random() - 0.5) * 0.07
-                    if (Math.abs(n.vy) < 0.10) n.vy += (Math.random() - 0.5) * 0.07
-                    if (n.x < pad) { n.x = pad; n.vx = Math.abs(n.vx) * 0.9 }
-                    else if (n.x > w - pad) { n.x = w - pad; n.vx = -Math.abs(n.vx) * 0.9 }
-                    if (n.y < pad) { n.y = pad; n.vy = Math.abs(n.vy) * 0.9 }
-                    else if (n.y > h - pad) { n.y = h - pad; n.vy = -Math.abs(n.vy) * 0.9 }
-                }
-                // Nodes drift slowly: the synapses only need checking every third frame.
-                if (speedMult > 0.001 && frame % 3 === 0) rebuildEdges()
+            const pad = 8
+            for (const n of nodes) {
+                n.phase += (field.connecting ? 0.03 : 0.04 * Math.max(0.2, speedMult)) * dt
+                n.flash = n.flash > 0.01 ? n.flash * flashDecay : 0
+                if (speedMult <= 0.001) continue
+                n.x += n.vx * speedMult * dt
+                n.y += n.vy * speedMult * dt
+                n.vx *= friction
+                n.vy *= friction
+                if (Math.abs(n.vx) < 0.10) n.vx += (Math.random() - 0.5) * 0.07
+                if (Math.abs(n.vy) < 0.10) n.vy += (Math.random() - 0.5) * 0.07
+                if (n.x < pad) { n.x = pad; n.vx = Math.abs(n.vx) * 0.9 }
+                else if (n.x > w - pad) { n.x = w - pad; n.vx = -Math.abs(n.vx) * 0.9 }
+                if (n.y < pad) { n.y = pad; n.vy = Math.abs(n.vy) * 0.9 }
+                else if (n.y > h - pad) { n.y = h - pad; n.vy = -Math.abs(n.vy) * 0.9 }
             }
+            // Nodes drift slowly: the synapses only need checking every third frame.
+            if (speedMult > 0.001 && frame % 3 === 0) rebuildEdges()
 
             // One pulse every few tokens, at the stream's own pace (25 t/s or less: one per token).
             if (field.streaming && smoothTps > 0.1) {
@@ -294,31 +250,16 @@ Item {
             }
         }
 
-        // Where each node is drawn this frame, and how near it is (1 in the field; front of the orb brighter).
+        // Where each node is drawn this frame.
         function project(): var {
             const pos = []
             const cx = w / 2, cy = h / 2
             const a = assembleValue()
-            if (field.orb) {
-                const R = Math.min(w, h) * 0.40 * (0.15 + 0.85 * a)
-                const cs = Math.cos(spin), sn = Math.sin(spin)
-                const tilt = 0.35, ct = Math.cos(tilt), st = Math.sin(tilt)
-                for (const n of nodes) {
-                    const breath = 1 + Math.sin(n.phase) * 0.025
-                    const x = (n.sx * cs + n.sz * sn) * breath
-                    const z0 = (-n.sx * sn + n.sz * cs) * breath
-                    const y = (n.sy * ct - z0 * st) * breath
-                    const z = n.sy * st + z0 * ct
-                    n.pz = z
-                    pos.push(cx + x * R, cy + y * R, 0.35 + 0.65 * (z + 1) / 2)
-                }
-            } else {
-                for (const n of nodes) {
-                    if (a >= 0.999) { pos.push(n.x, n.y, 1); continue }
-                    const delay = n.distNorm * 0.35
-                    const prog = Math.max(0, Math.min(1, (a - delay) / (1 - delay)))
-                    pos.push(cx + (n.x - cx) * prog, cy + (n.y - cy) * prog, 1)
-                }
+            for (const n of nodes) {
+                if (a >= 0.999) { pos.push(n.x, n.y, 1); continue }
+                const delay = n.distNorm * 0.35
+                const prog = Math.max(0, Math.min(1, (a - delay) / (1 - delay)))
+                pos.push(cx + (n.x - cx) * prog, cy + (n.y - cy) * prog, 1)
             }
             return pos
         }
@@ -377,9 +318,8 @@ Item {
             for (let e = 0; e < edges.length; e += 3) {
                 const na = nodes[edges[e]], nb = nodes[edges[e + 1]]
                 if (Math.max(na.flash, nb.flash) > 0.1) { hot.push(e); continue }
-                const depth = (pos[edges[e] * 3 + 2] + pos[edges[e + 1] * 3 + 2]) / 2
-                const al = (1 - edges[e + 2] / md) * alphaScale * depth
-                buckets[Math.min(4, Math.floor(al / 0.1))].push(e)
+                const al = (1 - edges[e + 2] / md) * alphaScale
+                if (al > 0) buckets[Math.min(4, Math.floor(al / 0.1))].push(e)     // none: out of reach since the count changed
             }
             ctx.lineWidth = thinking ? 1.0 : 0.8
             for (let b = 0; b < buckets.length; b++) {
@@ -429,12 +369,12 @@ Item {
             // Halos only on hubs and lit nodes: one arc per node otherwise.
             for (let k = 0; k < nodes.length; k++) {
                 const n = nodes[k]
-                const x = pos[k * 3], y = pos[k * 3 + 1], depth = pos[k * 3 + 2]
+                const x = pos[k * 3], y = pos[k * 3 + 1]
                 const wave = Math.sin(n.phase)
-                const alpha = Math.min(1, (0.50 + wave * 0.35 + n.flash * 0.5) * a * depth)
-                const r = (n.radius + (field.generating ? wave * 0.9 : 0) + n.flash * 1.5) * Math.min(1, a * 1.2) * (field.orb ? 0.6 + 0.5 * depth : 1)
+                const alpha = Math.min(1, (0.50 + wave * 0.35 + n.flash * 0.5) * a)
+                const r = (n.radius + (field.generating ? wave * 0.9 : 0) + n.flash * 1.5) * Math.min(1, a * 1.2)
                 if (n.hub || n.flash > 0.2) {
-                    ctx.fillStyle = nodeP + ((0.15 + n.flash * 0.35) * depth).toFixed(2) + ")"
+                    ctx.fillStyle = nodeP + ((0.15 + n.flash * 0.35)).toFixed(2) + ")"
                     ctx.beginPath()
                     ctx.arc(x, y, r * (1.8 + n.flash * 1.2), 0, Math.PI * 2)
                     ctx.fill()

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import qs.modules.common
 import qs.services
 import qs.modules.common.functions
 
@@ -50,7 +51,7 @@ Item {
         font.weight: prompt.weight
         selectByMouse: true
         selectionColor: prompt.w.colAccent
-        selectedTextColor: ColorUtils.ensureReadable("#ffffff", prompt.w.colAccent, 4.5)
+        selectedTextColor: ColorUtils.ensureReadable(Appearance.colors.colOnPrimary, prompt.w.colAccent, 4.5)
         placeholderText: prompt.placeholder
         placeholderTextColor: prompt.placeholderInk
         background: null

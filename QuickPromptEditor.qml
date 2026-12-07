@@ -15,15 +15,15 @@ Rectangle {
     signal closed()
 
     property var copilotService: null
-    property color surfaceInk: Appearance.colors.colText || "#ffffff"
-    property color colAccent: Appearance.colors.colPrimary || "#88c0d0"
-    property color colError: Appearance.colors.colError || "#ff5555"
+    property color surfaceInk: Appearance.colors.colText
+    property color colAccent: Appearance.colors.colPrimary
+    property color colError: Appearance.colors.colError
     property real scaleFactor: 1.0
     property int fontSmallerPx: Appearance.font?.pixelSize?.smaller || 11
     // The style's look, from the widget: its family and how round its corners are.
     property string pageFamily: Appearance.font.family.main
     property real pageRound: 1
-    property color overlayBackground: (Appearance.inirEverywhere && Appearance.inir?.colLayer2) ? Appearance.inir.colLayer2 : (Appearance.colors.colLayer2 || "#1a1b26")
+    property color overlayBackground: (Appearance.inirEverywhere && Appearance.inir?.colLayer2) ? Appearance.inir.colLayer2 : (Appearance.colors.colLayer2)
 
     color: root.overlayBackground
     border.width: 0
@@ -125,7 +125,7 @@ Rectangle {
             StyledText {
                 font.family: root.pageFamily
                 text: Translation.tr("Button title (e.g. Summarize, Translate, Explain):")
-                font.pixelSize: 10
+                font.pixelSize: Appearance.font.pixelSize.smallest
                 color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
             }
             Rectangle {
@@ -136,12 +136,14 @@ Rectangle {
                 border.width: 1
                 border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
                 TextInput {
+                    clip: true
+                    selectByMouse: true
                     font.family: root.pageFamily
                     anchors.fill: parent
                     anchors.margins: 4
                     text: root.formLabel
                     color: root.surfaceInk
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 1.1)
                     verticalAlignment: TextInput.AlignVCenter
                     onTextChanged: root.formLabel = text
                 }
@@ -154,7 +156,7 @@ Rectangle {
                 StyledText {
                     font.family: root.pageFamily
                     text: Translation.tr("Material Symbol Icon:")
-                    font.pixelSize: 10
+                    font.pixelSize: Appearance.font.pixelSize.smallest
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
                 }
                 Rectangle {
@@ -174,11 +176,13 @@ Rectangle {
                             color: root.colAccent
                         }
                         TextInput {
+                            clip: true
+                            selectByMouse: true
                             font.family: root.pageFamily
                             Layout.fillWidth: true
                             text: root.formIcon
                             color: root.surfaceInk
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 1.1)
                             verticalAlignment: TextInput.AlignVCenter
                             onTextChanged: root.formIcon = text
                         }
@@ -193,7 +197,7 @@ Rectangle {
                     StyledText {
                         font.family: root.pageFamily
                         text: Translation.tr("Recommended icons (click to select):")
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 0.9)
                         color: ColorUtils.applyAlpha(root.surfaceInk, 0.6)
                     }
 
@@ -249,14 +253,14 @@ Rectangle {
                 StyledText {
                     font.family: root.pageFamily
                     text: Translation.tr("Prompt to prepend to input:")
-                    font.pixelSize: 10
+                    font.pixelSize: Appearance.font.pixelSize.smallest
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
                 }
                 Item { Layout.fillWidth: true }
                 StyledText {
                     font.family: root.pageFamily
                     text: root.formPrompt.length + " / 2000"
-                    font.pixelSize: 9
+                    font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 0.9)
                     color: root.formPrompt.length > 2000 ? root.colError : ColorUtils.applyAlpha(root.surfaceInk, 0.6)
                 }
             }
@@ -279,11 +283,12 @@ Rectangle {
                         width: parent.width
                         text: root.formPrompt
                         color: root.surfaceInk
-                        font.pixelSize: 10
+                        font.pixelSize: Appearance.font.pixelSize.smallest
                         wrapMode: Text.WordWrap
                         onTextChanged: {
                             if (text.length > 2000) {
-                                text = text.slice(0, 2000)
+                                remove(2000, text.length)     // an assignment would cut the field from the form
+                                return
                             }
                             root.formPrompt = text
                         }
@@ -305,7 +310,7 @@ Rectangle {
                         font.family: root.pageFamily
                         anchors.centerIn: parent
                         text: Translation.tr("Cancel")
-                        font.pixelSize: 10
+                        font.pixelSize: Appearance.font.pixelSize.smallest
                         color: root.surfaceInk
                     }
                     TapHandler { onTapped: root.isFormOpen = false }
@@ -326,7 +331,7 @@ Rectangle {
                         anchors.centerIn: parent
                         text: root.isEditing ? Translation.tr("Save") : Translation.tr("Create")
                         font.weight: Font.Bold
-                        font.pixelSize: 10
+                        font.pixelSize: Appearance.font.pixelSize.smallest
                         color: btnSavePrompt.canSave ? root.colAccent : ColorUtils.applyAlpha(root.surfaceInk, 0.4)
                     }
                     TapHandler {
@@ -438,7 +443,7 @@ Rectangle {
                                         font.family: root.pageFamily
                                         text: qpRow.modelData.label || "Prompt"
                                         font.weight: Font.DemiBold
-                                        font.pixelSize: 11
+                                        font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 1.1)
                                         color: root.surfaceInk
                                         elide: Text.ElideRight
                                     }
@@ -447,7 +452,7 @@ Rectangle {
                                         font.family: root.pageFamily
                                         Layout.fillWidth: true
                                         text: qpRow.modelData.prompt || ""
-                                        font.pixelSize: 9
+                                        font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 0.9)
                                         color: ColorUtils.applyAlpha(root.surfaceInk, 0.6)
                                         elide: Text.ElideRight
                                     }
@@ -513,7 +518,7 @@ Rectangle {
                         font.family: root.pageFamily
                         text: Translation.tr("Add new quick prompt")
                         font.weight: Font.DemiBold
-                        font.pixelSize: 10
+                        font.pixelSize: Appearance.font.pixelSize.smallest
                         color: root.colAccent
                     }
                 }

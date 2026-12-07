@@ -1,0 +1,257 @@
+{
+    "name": "IA Copilote Orb",
+    "icon": "blur_on",
+    "version": "1.0.0",
+    "author": "Thethys",
+    "description": "IA Copilote's orb alone on the desktop, above or beside the conversation in any style: it works, thinks and sends its web search beams along with it. Needs the IA Copilote widget, installed and shown.",
+    "category": "system",
+    "main": "OrbWidget.qml",
+    "sizes": [
+        "medium"
+    ],
+    "freeShape": true,
+    "iris": {
+        "desktop": {
+            "iris": "faces/IrisFace.qml",
+            "prism": "faces/PrismFace.qml"
+        }
+    },
+    "nihil": {
+        "desktop": {
+            "nihil": "faces/NihilFace.qml",
+            "iris": "faces/IrisFace.qml",
+            "prism": "faces/PrismFace.qml"
+        }
+    },
+    "defaultConfig": {
+        "placementStrategy": "free",
+        "freeWidth": 340,
+        "freeHeight": 260,
+        "widgetScale": 100,
+        "widgetOpacity": 100,
+        "colorMode": "auto",
+        "dim": 0,
+        "x": 60,
+        "y": 320,
+        "showBackground": false,
+        "showBorder": true,
+        "backgroundOpacity": 0.1,
+        "borderWidth": 1,
+        "borderOpacity": 0.12
+    },
+    "resizableAxes": {
+        "width": "freeWidth",
+        "height": "freeHeight"
+    },
+    "defaultSize": {
+        "width": 340,
+        "height": 260
+    },
+    "options": [
+        {
+            "key": "orbLook",
+            "label": "Orb look",
+            "type": "choice",
+            "default": "plasma",
+            "choices": [
+                [
+                    "plasma",
+                    "Plasma",
+                    "blur_on"
+                ],
+                [
+                    "synapse",
+                    "Synapse",
+                    "neurology"
+                ],
+                [
+                    "mercury",
+                    "Mercury",
+                    "water_drop"
+                ],
+                [
+                    "singularity",
+                    "Singularity",
+                    "adjust"
+                ],
+                [
+                    "aurora",
+                    "Aurora",
+                    "waves"
+                ],
+                [
+                    "crystal",
+                    "Crystal",
+                    "diamond"
+                ],
+                [
+                    "nihil",
+                    "NiHiL",
+                    "clock_loader_60"
+                ],
+                [
+                    "network",
+                    "Network",
+                    "hub"
+                ]
+            ]
+        },
+        {
+            "key": "frameNihil",
+            "label": "NiHiL frame",
+            "type": "choice",
+            "default": "auto",
+            "choices": [
+                [
+                    "auto",
+                    "As Background",
+                    "link"
+                ],
+                [
+                    "shown",
+                    "Shown",
+                    "crop_square"
+                ],
+                [
+                    "hidden",
+                    "Hidden",
+                    "visibility_off"
+                ]
+            ],
+            "when": {
+                "wears": "nihil"
+            }
+        },
+        {
+            "key": "frameIris",
+            "label": "iRiS frame",
+            "type": "choice",
+            "default": "auto",
+            "choices": [
+                [
+                    "auto",
+                    "As Background",
+                    "link"
+                ],
+                [
+                    "shown",
+                    "Shown",
+                    "crop_square"
+                ],
+                [
+                    "hidden",
+                    "Hidden",
+                    "visibility_off"
+                ]
+            ],
+            "when": {
+                "wears": "iris"
+            }
+        },
+        {
+            "key": "framePrism",
+            "label": "Prism frame",
+            "type": "choice",
+            "default": "auto",
+            "choices": [
+                [
+                    "auto",
+                    "As Background",
+                    "link"
+                ],
+                [
+                    "shown",
+                    "Shown",
+                    "crop_square"
+                ],
+                [
+                    "hidden",
+                    "Hidden",
+                    "visibility_off"
+                ]
+            ],
+            "when": {
+                "wears": "prism"
+            }
+        },
+        {
+            "key": "framePlain",
+            "label": "Frame",
+            "type": "choice",
+            "default": "auto",
+            "choices": [
+                [
+                    "auto",
+                    "As Background",
+                    "link"
+                ],
+                [
+                    "shown",
+                    "Shown",
+                    "crop_square"
+                ],
+                [
+                    "hidden",
+                    "Hidden",
+                    "visibility_off"
+                ]
+            ],
+            "when": "plain"
+        },
+        {
+            "key": "orbRestMode",
+            "label": "At rest",
+            "type": "choice",
+            "default": "small",
+            "choices": [
+                [
+                    "small",
+                    "Shrinks",
+                    "adjust"
+                ],
+                [
+                    "large",
+                    "Stays large",
+                    "circle"
+                ],
+                [
+                    "hidden",
+                    "Disappears",
+                    "visibility_off"
+                ]
+            ]
+        },
+        {
+            "key": "orbRest",
+            "label": "Orbit after an answer",
+            "type": "range",
+            "default": 10,
+            "min": 0,
+            "max": 300,
+            "step": 5,
+            "unit": " s"
+        },
+        {
+            "key": "freeWidth",
+            "scope": "instance",
+            "label": "Width (px)",
+            "type": "range",
+            "default": 340,
+            "min": 140,
+            "max": 900,
+            "step": 10,
+            "unit": " px"
+        },
+        {
+            "key": "freeHeight",
+            "scope": "instance",
+            "label": "Height (px)",
+            "type": "range",
+            "default": 260,
+            "min": 120,
+            "max": 800,
+            "step": 10,
+            "unit": " px"
+        }
+    ]
+}

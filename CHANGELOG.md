@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.2.0] - 2026-12-07
+
+- **Tools and skills**, a new page of the settings. **Servers**: a web search server (SearXNG, or pi-web-access, which also opens pages, PDFs and GitHub repositories before the model answers), and any MCP server over HTTP or behind mcpo. Each has its switch. A tool that acts asks first; in turbo it runs at once, until text from outside has come in. No server, or the search server off: the basic search stays.
+- **Skills of the server**: with an Open WebUI backend, the skills installed there are used. The model loads the one it needs, or start a question with `/` and its name. Turn each on or off for the widget, or add a new one to the server. The widget ships none.
+- **IA Copilote Orb, a second widget** (`orb-widget/`): the orb alone, to place above or beside the conversation in any style. It follows IA Copilote and shows its web searches; at rest it shrinks, stays large or disappears. It stands bare on the wallpaper, or on the frame of the design in use (NiHiL, iRiS, Prism or the plain one), chosen for each. See INSTALL.md to add it.
+- **Moving background**: the network behind the conversation gives way to six animations drawn by the graphics card, each reacting to thinking, web searches and the answer. Every style has its own: Tide (Bubbles), Dot grid (Console), Outline (Spotlight, around each of its bars), Light streams (Journal), Relief (Instrument); **Moving background** in the settings and the edit sheet picks another, Network in depth included. A pick shows itself for ten seconds, behind the settings too. Low-end PC: 15 frames per second. Without shaders, the first network stays.
+- **Animations** in the settings and the edit sheet turns off every animation of the widget (it replaces "Show neural animation", which did nothing in the Orb style).
+- **Fixed, saving**: "Always allow", the command mode and the backends were handed to a script that never ended, so they were not reliably saved and "Always allow" did not run the command. A conversation over 128 KB is saved too.
+- **Fixed, answers**: `<think>` reasoning was lost, and models using it did not stream; an answer containing JSON could repeat its start; errors from the model were never shown; stopping or clearing before the first word showed a communication error; the same answer twice in a row was kept only once.
+- **Fixed, security**: the API key no longer appears in the process list; a model name can no longer run a shell command; commands to confirm, questions and code blocks are never read as HTML.
+- **Fixed, servers**: a refused API key is reported; a slow model has five minutes to load instead of 30 seconds; switching backend no longer shows the previous one's state.
+- **Fixed, Journal**: emoji at the start of an answer, lists and code in its first paragraph, the date after midnight. Snapping to neighbours works when the widget's scale is not 100 %. The export no longer repeats the last answer.
+- **Orb, after an answer**: the points leave the sphere and circle the bubble for 40 seconds, then the bubble shrinks by 90 % and the points line up around it. The answer moves up into the room it leaves. The pointer over the orb opens it again. **Orbit after an answer** (settings page and edit sheet) sets the delay, from 0 to 300 seconds.
+- **Orb, the question** is written inside the sphere instead of under it, the far points passing behind the words and the near ones in front, when the widget is tall enough to read it there.
+- **Orb, long answers** melt away at the edges where more text is hidden, instead of being cut.
+- **Orb, new look**: a ball of glass with plasma inside, in a sphere of hundreds of fine points, drawn by the graphics card. **Orb look** in the settings chooses between Plasma (this one), Synapse (living neurons), Mercury, Singularity, Aurora, Crystal, NiHiL (the ring of ticks of the family's welcome screen) and Network (the first orb). **Low-end PC** in the settings lightens every style: 2D orb, fewer points, 15 frames per second, no endless effects.
+- **Orb, preview**: picking a look in the settings shows it large and at work under the buttons; the orb itself then shows the same ten-second demonstration.
+- **Orb, the answer pours out**: with the first words a beam drops from the orb to the answer's frame and lights it, for as long as the text arrives.
+- **Orb, more room for the answer**: in a tall widget the orb stands higher and the answer is taller.
+- **Tables**: every other row was white on light grey; it is readable again.
+- **Orb, web search**: the points stop, an anchor locks on the sphere and a beam leaves it for the widget's side, which lights up where it lands. With the results the beam comes back and a shock wave runs across the sphere. Searches asked for together get one beam each, up to six.
+- **Web searches end on the frame**: no arm or light goes past it, whatever the look; Network sends one line for each search too.
+- **Tables** are drawn in the Console style as well, and in every style also without outer bars, with escaped bars, and while they are still arriving.
+- **Orb, the model's name** sits on the title line in the Nihil, iRiS and Prism designs (in Prism it takes the place of the status).
+
 ## [1.1.0] - 2026-12-06
 
 - **Six styles**, chosen with the new **Style** row of iNiR's edit sheet (page Look), each in the active family's colours, accent, type and material:

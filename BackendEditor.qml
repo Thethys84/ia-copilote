@@ -15,16 +15,16 @@ Rectangle {
     signal closed()
 
     property var copilotService: null
-    property color surfaceInk: Appearance.colors.colText || "#ffffff"
-    property color colAccent: Appearance.colors.colPrimary || "#88c0d0"
-    property color colError: Appearance.colors.colError || "#ff5555"
-    property color colSuccess: Appearance.colors.colSuccess || "#00d26a"
+    property color surfaceInk: Appearance.colors.colText
+    property color colAccent: Appearance.colors.colPrimary
+    property color colError: Appearance.colors.colError
+    property color colSuccess: Appearance.colors.colSuccess
     property real scaleFactor: 1.0
     property int fontSmallerPx: Appearance.font?.pixelSize?.smaller || 11
     // The style's look, from the widget: its family and how round its corners are.
     property string pageFamily: Appearance.font.family.main
     property real pageRound: 1
-    property color overlayBackground: (Appearance.inirEverywhere && Appearance.inir?.colLayer2) ? Appearance.inir.colLayer2 : (Appearance.colors.colLayer2 || "#1a1b26")
+    property color overlayBackground: (Appearance.inirEverywhere && Appearance.inir?.colLayer2) ? Appearance.inir.colLayer2 : (Appearance.colors.colLayer2)
 
     color: root.overlayBackground
     border.width: 0
@@ -169,7 +169,7 @@ Rectangle {
                 StyledText {
                     font.family: root.pageFamily
                     text: Translation.tr("Backend name:")
-                    font.pixelSize: 10
+                    font.pixelSize: Appearance.font.pixelSize.smallest
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
                 }
                 Rectangle {
@@ -180,12 +180,14 @@ Rectangle {
                     border.width: 1
                     border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
                     TextInput {
+                        clip: true
+                        selectByMouse: true
                         font.family: root.pageFamily
                         anchors.fill: parent
                         anchors.margins: 4
                         text: root.formName
                         color: root.surfaceInk
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 1.1)
                         verticalAlignment: TextInput.AlignVCenter
                         onTextChanged: root.formName = text
                     }
@@ -195,7 +197,7 @@ Rectangle {
                 StyledText {
                     font.family: root.pageFamily
                     text: Translation.tr("Server type:")
-                    font.pixelSize: 10
+                    font.pixelSize: Appearance.font.pixelSize.smallest
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
                 }
                 RowLayout {
@@ -223,7 +225,7 @@ Rectangle {
                                 id: typeLabel
                                 anchors.centerIn: parent
                                 text: modelData.label
-                                font.pixelSize: 9
+                                font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 0.9)
                                 font.weight: isPicked ? Font.Bold : Font.Normal
                                 color: isPicked ? root.colAccent : root.surfaceInk
                             }
@@ -244,7 +246,7 @@ Rectangle {
                 StyledText {
                     font.family: root.pageFamily
                     text: Translation.tr("Server URL (always editable):")
-                    font.pixelSize: 10
+                    font.pixelSize: Appearance.font.pixelSize.smallest
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
                 }
                 Rectangle {
@@ -255,12 +257,14 @@ Rectangle {
                     border.width: 1
                     border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
                     TextInput {
+                        clip: true
+                        selectByMouse: true
                         font.family: root.pageFamily
                         anchors.fill: parent
                         anchors.margins: 4
                         text: root.formUrl
                         color: root.surfaceInk
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 1.1)
                         verticalAlignment: TextInput.AlignVCenter
                         onTextChanged: root.formUrl = text
                     }
@@ -270,7 +274,7 @@ Rectangle {
                 StyledText {
                     font.family: root.pageFamily
                     text: Translation.tr("API Key (optional):")
-                    font.pixelSize: 10
+                    font.pixelSize: Appearance.font.pixelSize.smallest
                     color: ColorUtils.applyAlpha(root.surfaceInk, 0.8)
                 }
                 Rectangle {
@@ -281,12 +285,14 @@ Rectangle {
                     border.width: 1
                     border.color: ColorUtils.applyAlpha(root.surfaceInk, 0.2)
                     TextInput {
+                        clip: true
+                        selectByMouse: true
                         font.family: root.pageFamily
                         anchors.fill: parent
                         anchors.margins: 4
                         text: root.formApiKey
                         color: root.surfaceInk
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 1.1)
                         echoMode: TextInput.Password
                         verticalAlignment: TextInput.AlignVCenter
                         onTextChanged: root.formApiKey = text
@@ -299,7 +305,7 @@ Rectangle {
                     StyledText {
                         font.family: root.pageFamily
                         text: Translation.tr("Enable this backend")
-                        font.pixelSize: 10
+                        font.pixelSize: Appearance.font.pixelSize.smallest
                         color: root.surfaceInk
                     }
                     Item { Layout.fillWidth: true }
@@ -325,7 +331,7 @@ Rectangle {
                             font.family: root.pageFamily
                             anchors.centerIn: parent
                             text: Translation.tr("Cancel")
-                            font.pixelSize: 10
+                            font.pixelSize: Appearance.font.pixelSize.smallest
                             color: root.surfaceInk
                         }
                         TapHandler { onTapped: root.isFormOpen = false }
@@ -346,7 +352,7 @@ Rectangle {
                             anchors.centerIn: parent
                             text: root.isEditing ? Translation.tr("Save") : Translation.tr("Create")
                             font.weight: Font.Bold
-                            font.pixelSize: 10
+                            font.pixelSize: Appearance.font.pixelSize.smallest
                             color: btnSave.canSave ? root.colAccent : ColorUtils.applyAlpha(root.surfaceInk, 0.4)
                         }
                         TapHandler {
@@ -459,7 +465,7 @@ Rectangle {
                                                     font.family: root.pageFamily
                                                     text: backendRow.modelData.name || "Backend"
                                                     font.weight: isActive ? Font.Bold : Font.DemiBold
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 1.1)
                                                     color: isActive ? root.colAccent : root.surfaceInk
                                                     elide: Text.ElideRight
                                                 }
@@ -475,7 +481,7 @@ Rectangle {
                                                         id: typeBadgeTxt
                                                         anchors.centerIn: parent
                                                         text: (backendRow.modelData.type || "custom").toUpperCase()
-                                                        font.pixelSize: 8
+                                                        font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 0.8)
                                                         color: ColorUtils.applyAlpha(root.surfaceInk, 0.7)
                                                     }
                                                 }
@@ -485,7 +491,7 @@ Rectangle {
                                                 font.family: root.pageFamily
                                                 Layout.fillWidth: true
                                                 text: backendRow.modelData.url || ""
-                                                font.pixelSize: 9
+                                                font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 0.9)
                                                 color: ColorUtils.applyAlpha(root.surfaceInk, 0.6)
                                                 elide: Text.ElideRight
                                             }
@@ -512,7 +518,7 @@ Rectangle {
                                         id: statusTxt
                                         anchors.centerIn: parent
                                         text: backendRow.statusObj.statusText || (backendRow.statusObj.online ? Translation.tr("Online") : Translation.tr("Offline"))
-                                        font.pixelSize: 8
+                                        font.pixelSize: Math.round(Appearance.font.pixelSize.smallest * 0.8)
                                         font.weight: Font.DemiBold
                                         color: backendRow.statusObj.online ? root.colSuccess : root.colError
                                     }
@@ -603,7 +609,7 @@ Rectangle {
                         font.family: root.pageFamily
                         text: Translation.tr("Add new backend")
                         font.weight: Font.DemiBold
-                        font.pixelSize: 10
+                        font.pixelSize: Appearance.font.pixelSize.smallest
                         color: root.colAccent
                     }
                 }

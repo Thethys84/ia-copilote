@@ -14,6 +14,11 @@ import queue
 import uuid
 from typing import NamedTuple
 
+sys.dont_write_bytecode = True      # nothing is written in the widget's folder
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from iris_ai_mcp import OtherTools
+from iris_ai_web import ServerError, Skills, WebServer
+
 class ToolResult(NamedTuple):
     text: str
     allowed: bool
@@ -53,6 +58,12 @@ def emit_sse_status(text):
     sys.stdout.write(f"data: {json.dumps(chunk)}\n\n")
     sys.stdout.flush()
 
+def emit_sse_web_searches(pending):
+    """Tell the widget how many web searches asked for together are still to come back (the Orb style draws each one)."""
+    chunk = {"choices": [{"delta": {"web_searches": pending}}]}
+    sys.stdout.write(f"data: {json.dumps(chunk)}\n\n")
+    sys.stdout.flush()
+
 def emit_sse_reset():
     chunk = {
         "choices": [{
@@ -63,6 +74,13 @@ def emit_sse_reset():
     }
     sys.stdout.write(f"data: {json.dumps(chunk)}\n\n")
     sys.stdout.flush()
+
+def emit_sse_error(text, after_content=False):
+    """An error the user must read: in the answer, since the status line goes away when the runner ends."""
+    text = text.strip()
+    if not text.startswith("⚠️"):
+        text = f"⚠️ {text}"
+    emit_sse_content(f"\n\n{text}" if after_content else text)
 
 def emit_sse_content(text):
     chunk = {
@@ -122,6 +140,11 @@ SECURITY_MESSAGES = {
         "sse_runner_exec_error": "\n\n⚠️ Runner execution error: {error}\n",
         "sse_web_search_start": "\n\n🔍 **Web Search**: `{query}`...\n",
         "sse_web_search_done": "✓ Web search results received.\n\n",
+        "sse_read_page": "\n\n📖 **Reading**: {url}...\n",
+        "sse_skill": "\n\n🧩 **Skill**: {name}\n",
+        "sse_other_tool": "\n\n🔌 **Tool**: {name}\n",
+        "reason_server_tool": "Tool of one of your servers",
+        "sse_web_fallback": "\n\n⚠️ Your search server did not answer: basic search instead.\n",
         "sse_bash_check": "\n\n🔍 **Command check**: `{cmd}`...\n",
         "sse_bash_executing": "⚡ **Executing command**...\n",
         "sse_bash_exec_done": "✓ Command output received.\n\n",
@@ -204,6 +227,11 @@ SECURITY_MESSAGES = {
         "sse_runner_exec_error": "\n\n⚠️ Erreur d'exécution du runner : {error}\n",
         "sse_web_search_start": "\n\n🔍 **Recherche Web** : `{query}`...\n",
         "sse_web_search_done": "✓ Résultats obtenus du web.\n\n",
+        "sse_read_page": "\n\n📖 **Lecture** : {url}...\n",
+        "sse_skill": "\n\n🧩 **Skill** : {name}\n",
+        "sse_other_tool": "\n\n🔌 **Outil** : {name}\n",
+        "reason_server_tool": "Outil d'un de tes serveurs",
+        "sse_web_fallback": "\n\n⚠️ Ton serveur de recherche ne répond pas : recherche de base.\n",
         "sse_bash_check": "\n\n🔍 **Vérification de la commande** : `{cmd}`...\n",
         "sse_bash_executing": "⚡ **Exécution de la commande**...\n",
         "sse_bash_exec_done": "✓ Sortie commande récupérée.\n\n",
@@ -286,6 +314,11 @@ SECURITY_MESSAGES = {
         "sse_runner_exec_error": "\n\n⚠️ Error al ejecutar el runner: {error}\n",
         "sse_web_search_start": "\n\n🔍 **Búsqueda web**: `{query}`...\n",
         "sse_web_search_done": "✓ Resultados obtenidos de la web.\n\n",
+        "sse_read_page": "\n\n📖 **Lectura**: {url}...\n",
+        "sse_skill": "\n\n🧩 **Skill**: {name}\n",
+        "sse_other_tool": "\n\n🔌 **Herramienta**: {name}\n",
+        "reason_server_tool": "Herramienta de uno de tus servidores",
+        "sse_web_fallback": "\n\n⚠️ Tu servidor de búsqueda no responde: búsqueda básica.\n",
         "sse_bash_check": "\n\n🔍 **Verificando comando**: `{cmd}`...\n",
         "sse_bash_executing": "⚡ **Ejecutando comando**...\n",
         "sse_bash_exec_done": "✓ Salida del comando recuperada.\n\n",
@@ -888,6 +921,24 @@ def _turbo_confirm_web(stripped, tokens, locale, on_status, stdin_queue):
     confirmed, _ = _wait_confirmation(request_id, stdin_queue)
     return confirmed
 
+def _confirm_tool(label, locale, stdin_queue):
+    """Ask the user before a tool of one of their servers acts. Returns True once confirmed."""
+    if _confirmation_active:
+        return False
+    request_id = uuid.uuid4().hex[:8]
+    req_event = {"request_id": request_id, "command": label, "tokens": [], "can_remember": False,
+                 "reason": "server_tool", "reason_label": msg("reason_server_tool", locale)}
+    sys.stdout.write(f"event: confirmation_request\ndata: {json.dumps(req_event)}\n\n")
+    sys.stdout.flush()
+    return _wait_confirmation(request_id, stdin_queue)[0]
+
+def _clip_output(text, most=16000):
+    """A very long output would overflow the model's context: keep its start and its end."""
+    if len(text) <= most:
+        return text
+    half = most // 2
+    return f"{text[:half]}\n[... {len(text) - 2 * half} characters cut ...]\n{text[-half:]}"
+
 def _run_turbo_shell(stripped, tokens, locale, on_status):
     # The runner has no terminal to type a password in: a leading sudo goes through pkexec, whose password window
     # comes from the desktop's polkit agent (iNiR has one).
@@ -902,11 +953,12 @@ def _run_turbo_shell(stripped, tokens, locale, on_status):
             ["bash", "-lc", run_cmd],
             capture_output=True,
             text=True,
+            errors="replace",
             stdin=subprocess.DEVNULL,
             timeout=300,
             cwd=os.path.expanduser("~")
         )
-        out = (proc.stdout or "") + (("\nSTDERR:\n" + proc.stderr) if proc.stderr else "")
+        out = _clip_output((proc.stdout or "") + (("\nSTDERR:\n" + proc.stderr) if proc.stderr else ""))
         if proc.returncode != 0:
             err_msg = f"{msg('tag_command_failed', locale)} {msg('command_failed', locale, code=proc.returncode)}"
             return ToolResult(f"{err_msg}\n{out.strip()}" if out.strip() else err_msg, False)
@@ -1217,10 +1269,12 @@ def _execute_strict(cmd, full_active, from_web_context=False, locale="en", on_st
             final_tokens,
             capture_output=True,
             text=True,
+            errors="replace",
+            stdin=subprocess.DEVNULL,   # the runner's own stdin carries the confirmations
             timeout=25,
             cwd=os.path.expanduser("~")
         )
-        out = (proc.stdout or "") + (("\nSTDERR:\n" + proc.stderr) if proc.stderr else "")
+        out = _clip_output((proc.stdout or "") + (("\nSTDERR:\n" + proc.stderr) if proc.stderr else ""))
         if proc.returncode != 0:
             err_msg = f"{msg('tag_command_failed', locale)} {msg('command_failed', locale, code=proc.returncode)}"
             full_out = f"{err_msg}\n{out.strip()}" if out.strip() else err_msg
@@ -1313,7 +1367,7 @@ def find_xml_tool_calls(text):
                 try:
                     args = json.loads(inside_fn)
                 except Exception:
-                    key = "command" if fn_name == "execute_bash" else "query"
+                    key = MAIN_ARGUMENT.get(fn_name, "query")
                     args = {key: inside_fn}
             if args:
                 results.append({"name": fn_name, "arguments": args})
@@ -1338,7 +1392,7 @@ def main():
         config = json.loads(raw_input)
     except Exception as e:
         sys.stderr.write(f"Invalid input: {e}\n")
-        emit_sse_status(msg("sse_runner_input_error", locale, error=str(e)))
+        emit_sse_error(msg("sse_runner_input_error", locale, error=str(e)))
         sys.stdout.write("data: [DONE]\n\n")
         sys.stdout.flush()
         sys.exit(0)
@@ -1352,6 +1406,7 @@ def main():
                     stdin_queue.put(s)
         except Exception:
             pass
+        stdin_queue.put(None)   # the widget is gone: a pending confirmation ends now
 
     reader_thread = threading.Thread(target=_stdin_reader, daemon=True)
     reader_thread.start()
@@ -1362,10 +1417,50 @@ def main():
         _run_chat(config, stdin_queue=stdin_queue)
     except Exception as e:
         sys.stderr.write(f"Runner execution error: {e}\n")
-        emit_sse_status(msg("sse_runner_exec_error", locale, error=str(e)))
+        emit_sse_error(msg("sse_runner_exec_error", locale, error=str(e)))
         sys.stdout.write("data: [DONE]\n\n")
         sys.stdout.flush()
         sys.exit(0)
+
+READ_PAGE_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "read_page",
+        "description": "Reads a web page, a PDF or a GitHub repository found with web_search or given by the user. Search results are only extracts: open the one to three best pages before you answer with figures, dates or details.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "Full address, starting with https://"},
+                "find": {"type": "string", "description": "Optional: a word or short phrase; only the passages around it come back"}
+            },
+            "required": ["url"]
+        }
+    }
+}
+
+def skill_tool(items):
+    listing = "\n".join(f"- {s['id']}: {s['description'] or s['name']}" for s in items)
+    return {
+        "type": "function",
+        "function": {
+            "name": "use_skill",
+            "description": "Loads a skill, the user's instructions for a kind of task. When the request matches one of these, load it first, then follow it:\n" + listing,
+            "parameters": {
+                "type": "object",
+                "properties": {"skill": {"type": "string", "enum": [s["id"] for s in items], "description": "The skill's id"}},
+                "required": ["skill"]
+            }
+        }
+    }
+
+def skill_text(skill, text, tools):
+    """A skill is written for its server, whose other tools the widget does not have."""
+    names = ", ".join(t["function"]["name"] for t in tools)
+    return (f"[Skill '{skill['name']}'. Follow it for this request. Your only tools here are: {names}. If it relies on another tool, "
+            f"use one of yours when it can do the job, otherwise say plainly that this step is not possible here.]\n\n{text}")
+
+# What a model calls its argument when it does not send JSON.
+MAIN_ARGUMENT = {"execute_bash": "command", "read_page": "url", "use_skill": "skill"}
 
 def resoudre_command_mode(config):
     """Résout le mode de commande et détermine si full est actif.
@@ -1434,7 +1529,39 @@ def _run_chat(config, stdin_queue=None):
     ]
 
     current_messages = list(messages)
-    max_turns = 6
+    servers = [s for s in config.get("servers") or [] if isinstance(s, dict) and s.get("on") is not False]
+    web = WebServer(next((s for kind in ("tools", "searxng") for s in servers if s.get("kind") == kind), None))
+    others = OtherTools(servers)
+    try:
+        page_chars = max(3000, min(16000, int(config.get("contextLength") or 12000)))
+    except (TypeError, ValueError):
+        page_chars = 12000
+    if web.ready:
+        tools[0]["function"]["description"] = "Live web search on the user's own search server. Use it for anything recent, for facts to verify, or when asked to search. For a wide question, call it two or three times at once with different keywords."
+    if web.reads_pages:
+        tools.append(READ_PAGE_TOOL)
+    tools.extend(others.described())
+
+    # The skills of an Open WebUI server: the model sees their names, and loads the one it needs.
+    skills = Skills(backend_url, api_key)
+    foreign_text = False        # a text the user did not write is in the conversation (a shared skill, a tool's answer)
+    if backend_type == "openwebui" and config.get("serverSkills", True):
+        try:
+            skills.load(off=config.get("skillsOff") or ())
+        except ServerError as e:
+            sys.stderr.write(f"Skills: {e}\n")
+    if skills.items:
+        tools.append(skill_tool(skills.items))
+        called = skills.called(config.get("question"))
+        if called:
+            emit_sse_status(msg("sse_skill", locale, name=called["name"]))
+            try:
+                text, own = skills.read(called)
+                foreign_text = not own
+                current_messages.insert(max(0, len(current_messages) - 1), {"role": "user", "content": skill_text(called, text, tools)})
+            except ServerError as e:
+                emit_sse_status(msg("sse_model_error", locale, error=str(e)))
+    max_turns = 10 if web.reads_pages or skills.items or others.tools else 6
     turn = 0
     executed_tools = []
     final_content_emitted = False
@@ -1453,7 +1580,8 @@ def _run_chat(config, stdin_queue=None):
         try:
             resp = stream_request(current_messages, model=model, temperature=temperature, tools=current_tools, backend_url=backend_url, api_key=api_key, enable_reasoning=enable_reasoning, backend_type=backend_type)
         except Exception as e:
-            emit_sse_status(msg("sse_model_error", locale, error=str(e)))
+            emit_sse_error(msg("sse_model_error", locale, error=str(e)))
+            final_content_emitted = True
             break
 
         tool_call_buffer = {}
@@ -1461,6 +1589,8 @@ def _run_chat(config, stdin_queue=None):
         assistant_content = ""
         reasoning_content = ""
         suppress_content_stream = False
+        streamed = 0            # how much of assistant_content the widget already has
+        stream_error = ""
 
         try:
             for line in resp:
@@ -1473,6 +1603,10 @@ def _run_chat(config, stdin_queue=None):
 
                 try:
                     chunk = json.loads(data_str)
+                    if chunk.get("error"):
+                        err = chunk["error"]
+                        stream_error = str(err.get("message") or err) if isinstance(err, dict) else str(err)
+                        break
                     choice = chunk.get("choices", [{}])[0]
                     delta = choice.get("delta", {})
 
@@ -1490,45 +1624,53 @@ def _run_chat(config, stdin_queue=None):
                             idx = tc.get("index", 0)
                             if idx not in tool_call_buffer:
                                 tool_call_buffer[idx] = {
-                                    "id": tc.get("id", f"call_{int(time.time()*1000)}_{idx}"),
+                                    "id": tc.get("id") or f"call_{int(time.time()*1000)}_{idx}",
                                     "name": "",
                                     "arguments": ""
                                 }
-                            if "function" in tc:
-                                fn = tc["function"]
-                                if "name" in fn:
-                                    tool_call_buffer[idx]["name"] += fn["name"]
-                                if "arguments" in fn:
-                                    tool_call_buffer[idx]["arguments"] += fn["arguments"]
+                            # Some servers repeat the keys with null in the later chunks.
+                            fn = tc.get("function") or {}
+                            tool_call_buffer[idx]["name"] += fn.get("name") or ""
+                            args = fn.get("arguments") or ""
+                            tool_call_buffer[idx]["arguments"] += args if isinstance(args, str) else json.dumps(args)
 
                     # Content chunks
                     content = delta.get("content")
                     if content:
                         assistant_content += content
                         stripped = assistant_content.lstrip()
-                        # If tools are active and content starts looking like a structured tool call, suppress streaming
+                        # If tools are active and content starts looking like a structured tool call, suppress streaming.
+                        # A <think> block is no tool call: it streams, once its tag is whole enough to tell.
                         if current_tools and not suppress_content_stream:
-                            if (stripped.startswith(("{", "<", "```xml", "```json")) or
+                            thinks = stripped.lower().startswith(("<think>", "<thought>"))
+                            if not thinks and any(tag.startswith(stripped.lower()) for tag in ("<think>", "<thought>")):
+                                continue
+                            if ((stripped.startswith(("{", "<", "```xml", "```json")) and not thinks) or
                                 '{"name"' in assistant_content or '"name":' in assistant_content or
                                 "<tool_call>" in assistant_content or "<response>" in assistant_content):
                                 suppress_content_stream = True
-                            else:
-                                sys.stdout.write(f"data: {json.dumps(chunk)}\n\n")
-                                sys.stdout.flush()
-                                final_content_emitted = True
-                        elif not current_tools:
-                            sys.stdout.write(f"data: {json.dumps(chunk)}\n\n")
-                            sys.stdout.flush()
+                        if not suppress_content_stream:
+                            emit_sse_content(assistant_content[streamed:])
+                            streamed = len(assistant_content)
                             final_content_emitted = True
                 except Exception:
                     pass
         except Exception as stream_err:
-            emit_sse_status(msg("sse_model_error", locale, error=str(stream_err)))
+            stream_error = str(stream_err)
 
         try:
             resp.close()
         except Exception:
             pass
+
+        # The answer broke off: say so, and never run a tool call that may be cut short.
+        if stream_error:
+            if streamed < len(assistant_content) and not has_tool_call and not suppress_content_stream:
+                emit_sse_content(assistant_content[streamed:])
+                streamed = len(assistant_content)
+            emit_sse_error(msg("sse_model_error", locale, error=stream_error), after_content=streamed > 0)
+            final_content_emitted = True
+            break
 
         # Check if structured tool calls were emitted in content (fallback for structured JSON or XML tool calls only)
         if current_tools and not has_tool_call:
@@ -1551,15 +1693,17 @@ def _run_chat(config, stdin_queue=None):
 
         # If NO tool call was triggered on this turn:
         if not has_tool_call or not tool_call_buffer:
-            # If content was suppressed (false alarm), flush it now
-            if suppress_content_stream and assistant_content:
-                cleaned = strip_xml_tool_calls(assistant_content)
+            # What was held back (a false alarm) goes out now: only that, the start is already on screen.
+            rest = assistant_content[streamed:]
+            if rest:
+                cleaned = strip_xml_tool_calls(rest)
                 if cleaned:
-                    emit_sse_content(cleaned)
+                    gap = rest[:len(rest) - len(rest.lstrip())] if streamed else ""
+                    emit_sse_content(gap + cleaned)
                     final_content_emitted = True
             # If no content was emitted to the user but tools ran, emit tool outputs
             if not final_content_emitted and executed_tools:
-                outputs = [t["result"].strip() for t in executed_tools if t.get("result", "").strip()]
+                outputs = [t["result"].strip() for t in executed_tools if t["name"] not in ("use_skill", "read_page") and t.get("result", "").strip()]
                 if outputs:
                     emit_sse_content("\n\n".join(outputs))
                     final_content_emitted = True
@@ -1572,6 +1716,9 @@ def _run_chat(config, stdin_queue=None):
 
         tool_calls_list = []
         tool_results = []
+        pending_searches = sum(1 for tc in tool_call_buffer.values() if tc["name"] == "web_search")
+        if pending_searches:
+            emit_sse_web_searches(pending_searches)
 
         for idx, tc in sorted(tool_call_buffer.items()):
             call_id = tc["id"]
@@ -1587,8 +1734,12 @@ def _run_chat(config, stdin_queue=None):
                     parsed_args = json.loads(raw_args)
                     args_str = raw_args
                 except Exception:
-                    parsed_args = {"command": str(raw_args)} if fn_name == "execute_bash" else {"query": str(raw_args)}
+                    parsed_args = {MAIN_ARGUMENT.get(fn_name, "query"): str(raw_args)}
                     args_str = json.dumps(parsed_args)
+
+            if not isinstance(parsed_args, dict):
+                parsed_args = {MAIN_ARGUMENT.get(fn_name, "query"): str(parsed_args)}
+                args_str = json.dumps(parsed_args)
 
             tool_calls_list.append({
                 "id": call_id,
@@ -1600,18 +1751,67 @@ def _run_chat(config, stdin_queue=None):
             })
 
             if fn_name == "web_search":
-                query = parsed_args.get("query", "")
+                query = str(parsed_args.get("query") or "")
                 emit_sse_status(msg("sse_web_search_start", locale, query=query))
-                result = execute_web_search(query, locale=locale)
+                try:
+                    result, note = "", ""
+                    if web.ready:
+                        try:
+                            result = web.search(query) or msg("web_no_results", locale, query=query)
+                        except ServerError as e:
+                            sys.stderr.write(f"Search server: {e}\n")
+                            emit_sse_status(msg("sse_web_fallback", locale))
+                            note = "[The user's search server did not answer; these come from a basic search. Say so in one short line.]\n\n"
+                            # Not asked again for this answer: each try could wait for a machine that is off.
+                            web = WebServer(None)
+                            tools[:] = [t for t in tools if t is not READ_PAGE_TOOL]
+                    if not result:
+                        result = note + execute_web_search(query, locale=locale)
+                finally:
+                    pending_searches -= 1
+                    emit_sse_web_searches(pending_searches)
                 has_performed_web_search = True
                 emit_sse_status(msg("sse_web_search_done", locale))
+            elif fn_name == "read_page" and web.reads_pages:
+                url = str(parsed_args.get("url") or "").strip()
+                emit_sse_status(msg("sse_read_page", locale, url=url))
+                has_performed_web_search = True
+                try:
+                    result = web.read(url, find=str(parsed_args.get("find") or "").strip(), most=page_chars)
+                except ServerError as e:
+                    result = f"This page could not be read: {e}"
+            elif fn_name in others.tools:
+                label = others.label(fn_name, parsed_args)
+                emit_sse_status(msg("sse_other_tool", locale, name=label[:160]))
+                # A tool that says it only reads runs at once; turbo runs the others too, until outside text has come in.
+                free = others.reads(fn_name) or (command_mode == "turbo" and not (has_performed_web_search or foreign_text))
+                if free or _confirm_tool(label, locale, stdin_queue):
+                    foreign_text = True
+                    try:
+                        result = _clip_output(others.run(fn_name, parsed_args), page_chars)
+                    except ServerError as e:
+                        result = f"This tool failed: {e}"
+                else:
+                    result = "The user did not allow this call. Do not try it again: say so."
+            elif fn_name == "use_skill" and skills.items:
+                skill = skills.find(parsed_args.get("skill"))
+                if skill:
+                    emit_sse_status(msg("sse_skill", locale, name=skill["name"]))
+                    try:
+                        text, own = skills.read(skill)
+                        foreign_text = foreign_text or not own
+                        result = skill_text(skill, text, tools)
+                    except ServerError as e:
+                        result = f"This skill could not be loaded: {e}"
+                else:
+                    result = "No such skill. Available: " + ", ".join(s["id"] for s in skills.items)
             elif fn_name == "execute_bash":
-                cmd = parsed_args.get("command", "")
+                cmd = str(parsed_args.get("command") or "")
                 emit_sse_status(msg("sse_bash_check", locale, cmd=cmd))
                 res = execute_bash_cmd(
                     cmd=cmd,
                     full_active=full_active,
-                    from_web_context=has_performed_web_search,
+                    from_web_context=has_performed_web_search or (foreign_text and command_mode == "turbo"),
                     locale=locale,
                     on_status=emit_sse_status,
                     allowed_actions=allowed_actions,
@@ -1649,14 +1849,19 @@ def _run_chat(config, stdin_queue=None):
             current_messages.append(tr)
 
         # Prompt model to produce user-facing final synthesis from tool results
-        current_messages.append({
-            "role": "user",
-            "content": "Here is the real, verified data obtained above from the executed tools. Synthesize this factual information to answer the user's request directly, factually, and accurately (in the language of the user's request). Never claim the information does not exist if data or links were found above."
-        })
+        used = {tc["function"]["name"] for tc in tool_calls_list}
+        follow_up = "Here is the real, verified data obtained above from the executed tools. Synthesize this factual information to answer the user's request directly, factually, and accurately (in the language of the user's request). Never claim the information does not exist if data or links were found above."
+        if used == {"use_skill"}:
+            follow_up = "Now carry out the user's request by following the skill above, with your tools where it needs them."
+        elif web.ready and used & {"web_search", "read_page"}:
+            if web.reads_pages:
+                follow_up = "If these results are only extracts or leave the question open, read the best pages with read_page or search again with other words first. Otherwise: " + follow_up
+            follow_up += " Cite the pages you used as Markdown links."
+        current_messages.append({"role": "user", "content": follow_up})
 
     # Fallback if loop ended without final content
     if not final_content_emitted and executed_tools:
-        outputs = [t["result"].strip() for t in executed_tools if t.get("result", "").strip()]
+        outputs = [t["result"].strip() for t in executed_tools if t["name"] not in ("use_skill", "read_page") and t.get("result", "").strip()]
         if outputs:
             emit_sse_content("\n\n".join(outputs))
 

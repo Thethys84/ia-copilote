@@ -85,41 +85,8 @@ if [[ "$REAL_TARGET_DIR" == "$REAL_REPO_ROOT" || "$REAL_TARGET_DIR" == "$REAL_RE
     exit 1
 fi
 
-# 5. Liste des fichiers du widget à déployer
-DEPLOY_FILES=(
-    "widget.json"
-    "AiAgentWidget.qml"
-    "CopilotService.qml"
-    "NeuralField.qml"
-    "KeyboardBridge.qml"
-    "PromptField.qml"
-    "IconButton.qml"
-    "AnswerText.qml"
-    "MarkdownBlock.qml"
-    "ConfirmCard.qml"
-    "CommandNotices.qml"
-    "WaitingLabel.qml"
-    "Badge.qml"
-    "Beam.qml"
-    "Caps.qml"
-    "SendKey.qml"
-    "SettingsPanel.qml"
-    "ModelSelector.qml"
-    "BackendEditor.qml"
-    "QuickPromptEditor.qml"
-    "styles/BubblesStyle.qml"
-    "styles/ConsoleStyle.qml"
-    "styles/OrbStyle.qml"
-    "styles/SpotlightStyle.qml"
-    "styles/JournalStyle.qml"
-    "styles/InstrumentStyle.qml"
-    "faces/IrisFace.qml"
-    "faces/PrismFace.qml"
-    "faces/NihilFace.qml"
-    "translations/fr_FR.json"
-    "translations/es_419.json"
-    "scripts/ai/iris-ai-runner.py"
-)
+# 5. Fichiers du widget à déployer : tout ce que le widget charge, sans liste à tenir à jour
+mapfile -t DEPLOY_FILES < <(cd "$REPO_ROOT" && printf '%s\n' widget.json qmldir *.qml styles/*.qml faces/*.qml shaders/*.qsb translations/*.json scripts/ai/*.py)
 
 BACKUP_ROOT="${XDG_CONFIG_HOME:-$HOME/.config}/inir/backups"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"

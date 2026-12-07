@@ -28,10 +28,16 @@ Item {
 
     // On a face the plate is already there: the cards go, the results lie on it.
     component Bar: Rectangle {
+        id: pane
         radius: style.iris ? Math.round(20 * style.k) : style.w.radiusCard
         color: style.w.designed ? "transparent" : style.plate
         border.width: style.w.designed ? 0 : 1
         border.color: ColorUtils.applyAlpha(style.ink, 0.10)
+        Loader {
+            anchors.fill: parent
+            active: style.w.backdrop.inBars && style.w.backdrop.level > 0
+            sourceComponent: BackdropLight { drive: style.w.backdrop; radius: pane.radius }
+        }
     }
 
     // The search bar.
@@ -56,7 +62,7 @@ Item {
                 iconSize: Math.round(20 * style.k)
                 color: style.w.colAccent
                 RotationAnimation on rotation {
-                    running: copilotService.isGenerating && !style.w.animationDisabled
+                    running: copilotService.isGenerating && !style.w.animationDisabled && !style.w.lowEnd
                     from: 0; to: 360; duration: 1000; loops: Animation.Infinite
                     onRunningChanged: if (!running) searchGlyph.rotation = 0
                 }
@@ -165,6 +171,7 @@ Item {
                             StyledText {
                                 Layout.fillWidth: true
                                 Layout.bottomMargin: style.prism ? Math.round(4 * style.k) : 0
+                                textFormat: Text.PlainText
                                 text: copilotService.lastQuestion
                                 font.pixelSize: Math.round((style.prism ? style.w.typeTitle : style.w.typeFootnote) * style.k)
                                 font.weight: style.prism ? Font.Bold : style.iris ? Font.DemiBold : Font.Normal

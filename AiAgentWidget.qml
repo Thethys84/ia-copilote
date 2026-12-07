@@ -24,6 +24,7 @@ AbstractBackgroundWidget {
     readonly property alias copilotService: copilotService
 
     Component.onDestruction: {
+        CopilotLink.leave(root)
         copilotService.stopGeneration()
     }
 
@@ -65,7 +66,7 @@ AbstractBackgroundWidget {
     readonly property real spaceRight: Math.max(0, root.envZoneRight - (root.x + Math.round(root.normalWidth * root.scaleFactor)))
 
     // Active state of the settings or sub-editors (Backend, QuickPrompt, Model)
-    readonly property bool isSettingsActive: root.showSettings || root.showBackendEditor || root.showQuickPromptEditor || root.showModelSelector
+    readonly property bool isSettingsActive: root.showSettings || root.showBackendEditor || root.showServerTools || root.showQuickPromptEditor || root.showModelSelector
 
     // ── Full Decoupling of Scale and Pixel Dimensions ──
     // This widget lays out its content with fluid reflow, independent and in pixels (Width x Height).
@@ -120,6 +121,7 @@ AbstractBackgroundWidget {
     function _snapSize(rawW: real, rawH: real): var {
         let bestW = rawW
         let bestH = rawH
+        // The targets are in screen pixels, the sizes in the widget's own: divided by the scale below.
         const snapDistance = 14
         const gap = (typeof DesktopArrange !== "undefined" && DesktopArrange.gap > 0) ? DesktopArrange.gap : 16
         const room = typeof DesktopArrange !== "undefined" ? DesktopArrange.roomOf(root.outputName) : null
@@ -144,7 +146,7 @@ AbstractBackgroundWidget {
         }
 
         for (let i = 0; i < rightTargets.length; i++) {
-            const candidateW = Math.round(rightTargets[i])
+            const candidateW = Math.round(rightTargets[i] / root.scaleFactor)
             if (candidateW >= root.resizeMinWidth && candidateW <= root.resizeMaxWidth) {
                 const diff = Math.abs(rawW - candidateW)
                 if (diff <= snapDistance && diff < minDiffW) {
@@ -173,7 +175,7 @@ AbstractBackgroundWidget {
         }
 
         for (let i = 0; i < bottomTargets.length; i++) {
-            const candidateH = Math.round(bottomTargets[i])
+            const candidateH = Math.round(bottomTargets[i] / root.scaleFactor)
             if (candidateH >= root.resizeMinHeight && candidateH <= root.resizeMaxHeight) {
                 const diff = Math.abs(rawH - candidateH)
                 if (diff <= snapDistance && diff < minDiffH) {
@@ -351,11 +353,11 @@ AbstractBackgroundWidget {
     implicitHeight: Math.round(root.currentContentHeight * scaleFactor)
 
     Behavior on implicitWidth {
-        enabled: root._geometryReady && !root.isSizingActive && Appearance.animationsEnabled
+        enabled: root._geometryReady && !root.isSizingActive && Appearance.animationsEnabled && !root.animationDisabled
         NumberAnimation { duration: root.motionReveal; easing.type: Easing.OutCubic }
     }
     Behavior on implicitHeight {
-        enabled: root._geometryReady && !root.isSizingActive && Appearance.animationsEnabled
+        enabled: root._geometryReady && !root.isSizingActive && Appearance.animationsEnabled && !root.animationDisabled
         NumberAnimation { duration: root.motionReveal; easing.type: Easing.OutCubic }
     }
 
@@ -393,12 +395,13 @@ AbstractBackgroundWidget {
         }
     }
 
-    // ── Game Mode and Power Saver Detection ──
+    // ── No animation ── the "Animations" setting, game mode, a locked screen, the desktop out of sight.
     readonly property bool gameModeActive: (typeof GameMode !== "undefined" && GameMode.active) || Appearance.gameModeMinimal
     readonly property bool saverActive: !root.powerActive
         || (typeof GlobalStates !== "undefined" && GlobalStates.screenLocked)
-        || (typeof PowerProfiles !== "undefined" && PowerProfiles.profile === PowerProfile.PowerSaver)
-    readonly property bool animationDisabled: root.gameModeActive || root.saverActive || !root.powerActive || !root.motionActive
+    readonly property bool animationDisabled: root._readConfigKey("animations") === false || root.gameModeActive || root.saverActive || !root.powerActive || !root.motionActive
+    // The "Low-end PC" setting: 2D orb, fewer points, 15 frames per second, no endless effect.
+    readonly property bool lowEnd: root._readConfigKey("lowEnd") === true
 
     needsColText: true
     readonly property real fontScale: copilotService.themeFontScale
@@ -450,8 +453,6 @@ AbstractBackgroundWidget {
     readonly property bool hasLiveTurn: copilotService.lastQuestion.length > 0 || copilotService.isGenerating
     readonly property bool conversationEmpty: root.pastTurns.length === 0 && !root.hasLiveTurn
 
-    // What the style wants from the host: the network over the whole area (or its own orb), and the plate.
-    readonly property string neuralShape: root.styleKey === "orb" ? "none" : "field"
     // Spotlight floats its own bars on the wallpaper: settings and models still get the plate.
     readonly property bool stylePlated: root.styleKey !== "spotlight" || root.isSettingsActive
 
@@ -499,6 +500,7 @@ AbstractBackgroundWidget {
             return true
         }
         if (name === "/help") {
+            if (copilotService.isGenerating) return true     // it would take the place of the answer
             copilotService.lastQuestion = "/help"
             copilotService.lastAnswer = Translation.tr("**Commands**\n\n- `/clear` (or `/new`): start a new conversation, from zero\n- `/stop`: stop the answer being written\n- `/export`: export the conversation to Markdown\n- `/help`: this list")
             return true
@@ -527,14 +529,15 @@ AbstractBackgroundWidget {
         if (q.length === 0 || copilotService.isGenerating) return
         root._sentAt = Date.now()
         root.firstTokenSeconds = -1
-        neuralCanvas.triggerBurst()
+        movingBackdrop.burst()
         if (typeof styleLoader.item?.burst === "function") styleLoader.item.burst()
-        if (!birthAnimation.running) birthAnimation.restart()
+        root.wakeNetwork()
         copilotService.sendUserMessage(q)
     }
     function closePanels(): void {
         root.showSettings = false
         root.showBackendEditor = false
+        root.showServerTools = false
         root.showQuickPromptEditor = false
         root.showModelSelector = false
     }
@@ -555,10 +558,12 @@ AbstractBackgroundWidget {
     }
     readonly property string panelTitle: root.showModelSelector ? Translation.tr("Models")
         : root.showBackendEditor ? Translation.tr("Backends")
+        : root.showServerTools ? Translation.tr("Tools and skills")
         : root.showQuickPromptEditor ? Translation.tr("Quick prompts")
         : Translation.tr("Settings")
     readonly property string panelGlyph: root.showModelSelector ? "deployed_code"
         : root.showBackendEditor ? "dns"
+        : root.showServerTools ? "extension"
         : root.showQuickPromptEditor ? "bolt"
         : "settings"
 
@@ -571,6 +576,9 @@ AbstractBackgroundWidget {
         if (root.aiState === "generating") return Translation.tr("Writing")
         return Translation.tr("Ready")
     }
+    // The face's glass, for the moving background: where it starts under the head (Prism's folders), and its corners.
+    property real faceGlassTop: 0
+    property real faceGlassRadius: 0
     property real faceBodyTop: -1
     property real faceBodyLeft: -1
     property real faceBodyRight: -1
@@ -579,6 +587,10 @@ AbstractBackgroundWidget {
         root.faceBodyLeft = left
         root.faceBodyRight = right
     }
+    // The free room on the face's head, in the widget's coordinates: { y (its middle), left, right }. With `fact`, the
+    // face itself writes the model there (Prism). A style may put the model in it (Orb). Only read while `faceHolds`.
+    property var faceHead: null
+    readonly property bool modelOnHead: root.styleFile === "OrbStyle"
     readonly property bool faceHolds: root.familyFaced && root.faceBodyTop >= 0
     // The design the face wears ("iris", "prism"; empty for Nihil's own face and without a face), and its type: the
     // styles take the design's grammar inside too (iRiS: the accent leads, round badges, soft tonal fills; Prism: no
@@ -630,6 +642,7 @@ AbstractBackgroundWidget {
     property bool showModelSelector: false
     property bool showSettings: false
     property bool showBackendEditor: false
+    property bool showServerTools: false
     property bool showQuickPromptEditor: false
 
     Timer {
@@ -674,18 +687,7 @@ AbstractBackgroundWidget {
         || copilotService.isReasoning
         || copilotService.isExternalReasoning
 
-    // Temporary preview while adjusting the points in the settings
-    property bool isPreviewing: previewAnimTimer.running
-    Timer {
-        id: previewAnimTimer
-        interval: 1800
-        repeat: false
-    }
-    function triggerPreview(): void {
-        previewAnimTimer.restart()
-    }
-
-    readonly property bool shouldAnimate: (root.isAiActing || root.isPreviewing || root.birthAnimActive || root.deathAnimActive)
+    readonly property bool shouldAnimate: (root.isAiActing || root.birthAnimActive || root.deathAnimActive)
         && !root.animationDisabled
 
     // [C1] State machine: "collapsed" (no model), "frozen" (model loaded, AI idle), "thinking" (reasoning), "generating" (synthesis)
@@ -700,6 +702,7 @@ AbstractBackgroundWidget {
     property real activityFactor: (root.aiState === "thinking" || root.aiState === "generating") ? 1.0 : 0.0
     Behavior on activityFactor {
         id: activityBehavior
+        enabled: !root.animationDisabled
         NumberAnimation {
             duration: (root.aiState === "thinking" || root.aiState === "generating") ? 600 : 1000
             easing.type: Easing.InOutQuad
@@ -713,19 +716,33 @@ AbstractBackgroundWidget {
     property bool birthAnimActive: false
     property bool deathAnimActive: false
 
+    function wakeNetwork(): void {
+        if (root.animationDisabled) root.settleNetwork()
+        else if (!birthAnimation.running) birthAnimation.restart()
+    }
+    // At once where the animations would end.
+    function settleNetwork(): void {
+        birthAnimation.stop()
+        deathAnimation.stop()
+        root.birthAnimActive = false
+        root.deathAnimActive = false
+        root.birthRings = 0.0
+        root.birthPulse = 0.0
+        root.assemble = root.alive ? 1.0 : 0.0
+    }
+    onAnimationDisabledChanged: if (root.animationDisabled) root.settleNetwork()
+
     ParallelAnimation {
         id: birthAnimation
         running: false
         onStarted: {
             root.birthAnimActive = true
-            neuralCanvas.resetClock()
         }
         onFinished: {
             root.birthAnimActive = false
             root.birthRings = 0.0
             root.birthPulse = 0.0
             root.assemble = 1.0
-            neuralCanvas.repaint()
         }
 
         SequentialAnimation {
@@ -758,9 +775,10 @@ AbstractBackgroundWidget {
             script: {
                 copilotService.clearConversation()
                 root.pageShiftY = Math.round(18 * root.scaleFactor)
-                neuralCanvas.triggerBurst()
+                movingBackdrop.burst()
                 if (typeof styleLoader.item?.burst === "function") styleLoader.item.burst()
-                birthAnimation.restart()
+                root.settleNetwork()
+                root.wakeNetwork()
             }
         }
         PauseAnimation { duration: 60 }
@@ -777,7 +795,7 @@ AbstractBackgroundWidget {
             NumberAnimation { target: root; property: "pageShiftX"; to: Math.round(36 * root.scaleFactor); duration: 180; easing.type: Easing.InCubic }
             NumberAnimation { target: root; property: "pageOpacity"; to: 0; duration: 180; easing.type: Easing.InCubic }
         }
-        ScriptAction { script: { root.pageShiftX = -Math.round(20 * root.scaleFactor); neuralCanvas.triggerBurst() } }
+        ScriptAction { script: { root.pageShiftX = -Math.round(20 * root.scaleFactor); movingBackdrop.burst() } }
         ParallelAnimation {
             NumberAnimation { target: root; property: "pageShiftX"; to: 0; duration: 320; easing.type: Easing.OutCubic }
             NumberAnimation { target: root; property: "pageOpacity"; to: 1; duration: 280; easing.type: Easing.OutCubic }
@@ -789,14 +807,12 @@ AbstractBackgroundWidget {
         running: false
         onStarted: {
             root.deathAnimActive = true
-            neuralCanvas.resetClock()
         }
         onFinished: {
             root.deathAnimActive = false
             root.birthRings = 0.0
             root.birthPulse = 0.0
             root.assemble = 0.0
-            neuralCanvas.repaint()
         }
 
         NumberAnimation { target: root; property: "assemble"; from: 1.0; to: 0.0; duration: 1300; easing.type: Easing.InOutCubic }
@@ -808,14 +824,10 @@ AbstractBackgroundWidget {
 
     onAliveChanged: {
         if (alive) {
-            deathAnimation.stop()
-            root.deathAnimActive = false
-            if (root.aiState === "thinking" || root.aiState === "generating") {
-                birthAnimation.restart()
-            } else {
-                root.assemble = 1.0
-                neuralCanvas.initNetwork()
-            }
+            root.settleNetwork()
+            if (root.aiState === "thinking" || root.aiState === "generating") root.wakeNetwork()
+        } else if (root.animationDisabled) {
+            root.settleNetwork()
         } else {
             birthAnimation.stop()
             root.birthAnimActive = false
@@ -828,16 +840,13 @@ AbstractBackgroundWidget {
         target: copilotService
         function onIsLoadingModelChanged() {
             if (!copilotService.isLoadingModel && copilotService.loadedModelsCount > 0) {
-                if (deathAnimation.running) {
-                    deathAnimation.stop()
-                    root.deathAnimActive = false
-                }
-                if (!birthAnimation.running) birthAnimation.restart()
+                if (deathAnimation.running) root.settleNetwork()
+                root.wakeNetwork()
             }
         }
         function onIsGeneratingChanged() {
             if (!copilotService.isGenerating && copilotService.lastAnswer.length > 0) {
-                neuralCanvas.triggerBurst()
+                movingBackdrop.burst()
             }
         }
     }
@@ -858,39 +867,11 @@ AbstractBackgroundWidget {
 
 
 
-    // The synaptic network, shown only while the model works (and while it wakes up or falls asleep).
+    // The moving background (and the orb), only while the model works, wakes up or falls asleep.
     readonly property bool neuralActive: root.aiState === "thinking" || root.aiState === "generating" || activityBehavior.running
-        || root.isPreviewing || root.birthAnimActive || root.deathAnimActive
-    NeuralField {
-        id: neuralCanvas
-        anchors.fill: parent
-        z: 0
-        opacity: root.neuralActive ? 1.0 : 0.0
-        visible: root.neuralShape === "field" && copilotService.showNeuralViz && !root.isSettingsActive && opacity > 0.001
-        Behavior on opacity { NumberAnimation { duration: 450; easing.type: Easing.InOutQuad } }
-
-        mode: "field"
-        aiState: root.aiState
-        activity: root.activityFactor
-        assemble: root.assemble
-        birthRings: root.birthRings
-        birthPulse: root.birthPulse
-        birthActive: root.birthAnimActive
-        deathActive: root.deathAnimActive
-        connecting: copilotService.isGenerating && copilotService.lastAnswer.length === 0 && copilotService.reasoningText.length === 0
-        // The LM Studio window's own generations give no rate: a steady middle pace.
-        streaming: (root.aiState === "thinking" || root.aiState === "generating") && !connecting
-        tokensPerSecond: copilotService.isExternalGenerating && !copilotService.isGenerating ? 22 : copilotService.tokensPerSecond
-        running: root.neuralShape === "field" && !root.animationDisabled && copilotService.showNeuralViz && root.neuralActive
-        nodeCount: Math.max(12, Math.min(256, Math.round(Number(root._readConfigKey("nodeCount") ?? 36))))
-        scaleFactor: root.scaleFactor
-        cornerRadius: root.effectiveCornerRadius
-        nodeColor: root.colAccent
-        edgeColor: root.colEdge
-        thinkColor: root.colThinking
-        sparkColor: root.surfaceInk
-    }
-
+        || root.birthAnimActive || root.deathAnimActive
+    readonly property alias backdrop: movingBackdrop
+    Backdrop { id: movingBackdrop; w: root; anchors.fill: parent; z: 0 }
 
     // ── Content area: inside the plate, or where a family face leaves room ──
     Item {
@@ -989,6 +970,8 @@ AbstractBackgroundWidget {
                 z: 70
                 onClosed: root.showBackendEditor = false
             }
+
+            ServerToolsPage { w: root; anchors.fill: parent }
 
             // QUICK PROMPT MANAGEMENT OVERLAY
             QuickPromptEditor {
@@ -1195,7 +1178,9 @@ AbstractBackgroundWidget {
         }
     }
 
+    onWidgetBusyChanged: if (root.widgetBusy) CopilotLink.last = root
     Component.onCompleted: {
+        CopilotLink.join(root)
         root._syncCommittedSizes()
     }
 }

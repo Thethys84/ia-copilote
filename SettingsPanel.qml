@@ -32,9 +32,14 @@ Item {
         title: Translation.tr("Export folder")
         selectFolder: true
         currentFolder: "file://" + page.exportFolder
-        onAccepted: Config.setNestedValue(page.w._configPath + ".exportFolder",
+        // The widget writes only its own entry, through the shell's helper (the hub refuses Config.setNestedValue).
+        onAccepted: CustomWidgets.setConfigValue("ia-copilote", "exportFolder",
             decodeURIComponent(String(exportPicker.selectedFolder).replace(/^file:\/\//, "")))
     }
+
+    readonly property bool orbStyle: page.w.styleFile === "OrbStyle"
+    readonly property string orbLook: String(page.w._readConfigKey("orbLook") ?? "plasma")
+    readonly property int orbRest: Math.round(Number(page.w._readConfigKey("orbRest") ?? 40))
 
     // A section's title: small, in the accent, above its rows.
     component Section: StyledText {
@@ -195,83 +200,6 @@ Item {
             slider.axis === "width" ? page.w.normalHeight : slider.value)
     }
 
-    // The confirmation asked before a command mode that runs commands.
-    component Warning: Rectangle {
-        id: warning
-        property string title: ""
-        property string text: ""
-        property var accept: null
-        property var cancel: null
-        Layout.fillWidth: true
-        implicitHeight: warningColumn.implicitHeight + Math.round(20 * page.k)
-        radius: (page.w.radiusControl) * page.w.pageRound
-        color: ColorUtils.applyAlpha(page.w.colWarning, 0.12)
-        border.width: 1
-        border.color: ColorUtils.applyAlpha(page.w.colWarning, 0.6)
-        ColumnLayout {
-            id: warningColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Math.round(10 * page.k)
-            spacing: Math.round(6 * page.k)
-            RowLayout {
-                spacing: Math.round(6 * page.k)
-                MaterialSymbol { text: "warning"; iconSize: Math.round(16 * page.k); color: page.w.colWarning }
-                StyledText {
-                    font.family: page.w.pageFamily
-                    text: warning.title
-                    font.pixelSize: Math.round(page.w.typeLabel * page.k)
-                    font.weight: Font.DemiBold
-                    color: page.w.colWarning
-                }
-            }
-            StyledText {
-                font.family: page.w.pageFamily
-                Layout.fillWidth: true
-                text: warning.text
-                font.pixelSize: Math.round(page.w.typeFootnote * page.k)
-                color: page.ink
-                wrapMode: Text.Wrap
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                spacing: Math.round(6 * page.k)
-                Repeater {
-                    model: [
-                        { label: Translation.tr("Cancel"), strong: false },
-                        { label: Translation.tr("Enable"), strong: true }
-                    ]
-                    delegate: Rectangle {
-                        id: choice
-                        required property var modelData
-                        implicitHeight: Math.round(26 * page.k)
-                        implicitWidth: choiceText.implicitWidth + Math.round(22 * page.k)
-                        radius: (page.w.radiusChip) * page.w.pageRound
-                        color: choice.modelData.strong ? ColorUtils.applyAlpha(page.w.colWarning, choiceHover.hovered ? 0.4 : 0.25)
-                            : ColorUtils.applyAlpha(page.ink, choiceHover.hovered ? 0.16 : 0.08)
-                        StyledText {
-                            font.family: page.w.pageFamily
-                            id: choiceText
-                            anchors.centerIn: parent
-                            text: choice.modelData.label
-                            font.pixelSize: Math.round(page.w.typeMeta * page.k)
-                            font.weight: choice.modelData.strong ? Font.DemiBold : Font.Normal
-                            color: choice.modelData.strong ? page.w.colWarning : page.ink
-                        }
-                        HoverHandler { id: choiceHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler {
-                            onTapped: {
-                                const act = choice.modelData.strong ? warning.accept : warning.cancel
-                                if (typeof act === "function") act()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     Flickable {
         id: scroller
         anchors.fill: parent
@@ -306,6 +234,15 @@ Item {
             }
             Rule {}
             SettingRow {
+                glyph: "extension"
+                title: Translation.tr("Tools and skills")
+                line: copilotService.tools.servers.length > 0 ? copilotService.tools.servers.filter(s => s.on).map(s => s.name).join(", ")
+                    : Translation.tr("Web search, MCP servers, skills")
+                chevron: true
+                run: () => page.w.togglePanel("ServerTools")
+            }
+            Rule {}
+            SettingRow {
                 enabled: copilotService.modelSupportsReasoning
                 glyph: "psychology_alt"
                 title: Translation.tr("Reasoning")
@@ -329,15 +266,46 @@ Item {
                 }
             }
 
+            // ── Moving background ── every style but Orb, which has its own section.
+            Section { visible: !page.orbStyle; text: page.w.pageTitleText(Translation.tr("Moving background")) }
+            Repeater {
+                model: [["auto", "tide"], ["relief", "dots", "streams"], ["edge", "network"]]
+                Segments {
+                    id: backdrops
+                    required property var modelData
+                    readonly property var names: ({ auto: Translation.tr("One per style"), tide: Translation.tr("Tide"), relief: Translation.tr("Relief"),
+                        dots: Translation.tr("Dot grid"), streams: Translation.tr("Light streams"), edge: Translation.tr("Outline"), network: Translation.tr("Network") })
+                    visible: !page.orbStyle
+                    uniformCellSizes: true
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Math.round(6 * page.k)
+                    Layout.rightMargin: Math.round(6 * page.k)
+                    Layout.bottomMargin: Math.round(3 * page.k)
+                    items: backdrops.modelData.map(id => ({ id: id, label: backdrops.names[id] }))
+                    current: page.w.backdrop.choice
+                    pick: choice => { CustomWidgets.setConfigValue("ia-copilote", "backdrop", choice); page.w.backdrop.play() }     // shown behind this page
+                }
+            }
+
             // ── Appearance ──
             Section { text: page.w.pageTitleText(Translation.tr("Appearance")) }
             SettingRow {
-                glyph: "hub"
-                title: Translation.tr("Show neural animation")
-                line: Translation.tr("Display the live synaptic network canvas during activity")
+                glyph: "animation"
+                title: Translation.tr("Animations")
+                line: Translation.tr("Off: the orb and the answers stay still, the moving background is hidden")
                 StyledSwitch {
-                    checked: copilotService.showNeuralViz
-                    onToggled: copilotService.showNeuralViz = checked
+                    checked: page.w._readConfigKey("animations") !== false
+                    onToggled: CustomWidgets.setConfigValue("ia-copilote", "animations", checked)
+                }
+            }
+            Rule {}
+            SettingRow {
+                glyph: "energy_savings_leaf"
+                title: Translation.tr("Low-end PC")
+                line: Translation.tr("Lighter animations: 2D orb, fewer points, 15 frames per second")
+                StyledSwitch {
+                    checked: page.w.lowEnd
+                    onToggled: CustomWidgets.setConfigValue("ia-copilote", "lowEnd", checked)
                 }
             }
             Rule {}
@@ -384,6 +352,90 @@ Item {
             }
             SizeSlider { axis: "height" }
 
+            // ── Orb ── its look, and how long the points circle the bubble after an answer (the edit sheet has the same rows).
+            Section { visible: page.orbStyle; text: page.w.pageTitleText(Translation.tr("Orb")) }
+            SettingRow {
+                visible: page.orbStyle
+                glyph: "blur_on"
+                title: Translation.tr("Orb look")
+            }
+            Repeater {
+                model: [["synapse", "network"], ["plasma", "mercury", "singularity"], ["aurora", "crystal", "nihil"]]
+                Segments {
+                    id: looks
+                    required property var modelData
+                    required property int index
+                    readonly property var names: ({
+                        plasma: Translation.tr("Plasma"), mercury: Translation.tr("Mercury"), singularity: Translation.tr("Singularity"),
+                        aurora: Translation.tr("Aurora"), crystal: Translation.tr("Crystal"), synapse: Translation.tr("Synapse"), nihil: "NiHiL", network: Translation.tr("Network")
+                    })
+                    visible: page.orbStyle
+                    uniformCellSizes: true
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Math.round(6 * page.k)
+                    Layout.rightMargin: Math.round(6 * page.k)
+                    Layout.bottomMargin: Math.round((looks.index === 2 ? 6 : 0) * page.k)
+                    items: looks.modelData.map(id => ({ id: id, label: looks.names[id] }))
+                    current: page.orbLook
+                    pick: look => {
+                        CustomWidgets.setConfigValue("ia-copilote", "orbLook", look)
+                        orbPreview.play()
+                        // Down to the whole preview, once it is open.
+                        reveal.restart()
+                    }
+                }
+            }
+            OrbPreview {
+                id: orbPreview
+                visible: page.orbStyle && page.visible
+                w: page.w
+                look: page.orbLook
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                Timer {
+                    id: reveal
+                    interval: page.w.motionMove + 60
+                    onTriggered: scroller.contentY = Math.max(scroller.contentY, Math.min(scroller.contentHeight - scroller.height, orbPreview.y + orbPreview.height - scroller.height))
+                }
+            }
+            SettingRow {
+                visible: page.orbStyle
+                glyph: "timer"
+                title: Translation.tr("Orbit after an answer")
+                line: Translation.tr("Then the bubble shrinks and the points line up around it")
+                StyledText {
+                    font.family: page.w.pageFamily
+                    text: Translation.tr("%1 s").arg(Math.round(restSlider.value))
+                    font.pixelSize: Math.round(page.w.typeMeta * page.k)
+                    color: page.faint
+                }
+            }
+            StyledSlider {
+                id: restSlider
+                visible: page.orbStyle
+                Layout.fillWidth: true
+                Layout.leftMargin: Math.round(30 * page.k)
+                Layout.rightMargin: Math.round(6 * page.k)
+                Layout.bottomMargin: Math.round(4 * page.k)
+                enableSettingsSearch: false
+                configuration: StyledSlider.Configuration.XS
+                scrollable: false
+                from: 0
+                to: 300
+                stepSize: 5
+                value: page.orbRest
+                highlightColor: page.w.colAccent
+                handleColor: page.w.colAccent
+                trackColor: ColorUtils.applyAlpha(page.ink, 0.14)
+                dotColor: ColorUtils.applyAlpha(page.ink, 0.4)
+                tooltipContent: Translation.tr("%1 s").arg(Math.round(restSlider.value))
+                onPressedChanged: {
+                    if (restSlider.pressed) return
+                    CustomWidgets.setConfigValue("ia-copilote", "orbRest", Math.round(restSlider.value))
+                    restSlider.value = Qt.binding(() => page.orbRest)
+                }
+            }
+
             // ── Commands ──
             Section { text: page.w.pageTitleText(Translation.tr("Commands")) }
             SettingRow {
@@ -422,7 +474,8 @@ Item {
                     } else page.w.showTurboWarning = true
                 }
             }
-            Warning {
+            SettingsWarning {
+                page: page
                 visible: page.w.showFullWarning
                 Layout.bottomMargin: Math.round(6 * page.k)
                 title: Translation.tr("Full Mode Activation")
@@ -430,7 +483,8 @@ Item {
                 cancel: () => page.w.showFullWarning = false
                 accept: () => { page.w.showFullWarning = false; copilotService.setCommandMode("full") }
             }
-            Warning {
+            SettingsWarning {
+                page: page
                 visible: page.w.showTurboWarning
                 Layout.bottomMargin: Math.round(6 * page.k)
                 title: Translation.tr("Turbo Mode Activation")

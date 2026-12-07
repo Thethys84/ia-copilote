@@ -46,6 +46,10 @@ Item {
     readonly property string _legacyBackendFilePath: Quickshell.env("HOME") + "/.config/inir/iris-ai-backend.txt"
     property bool _backendsLoaded: false
 
+    // The user's servers (web search, MCP) and the backend's skills.
+    readonly property alias tools: serverTools
+    ServerTools { id: serverTools; backend: root.activeBackend; saveScript: root._safeSaveScript }
+
     // SECURITY & CONFIRMED ACTIONS
     property var allowedActions: []
     property bool _allowedActionsLoaded: false
@@ -158,9 +162,7 @@ Item {
         }
 
         const jsonStr = JSON.stringify(updated, null, 2) + "\n"
-        saveAllowedActionsProcess.command = ["python3", "-c", root._safeSaveScript, root._allowedActionsFilePath]
-        saveAllowedActionsProcess.stdinBuffer = jsonStr
-        saveAllowedActionsProcess.running = true
+        saveAllowedActionsProcess.save(["python3", "-c", root._safeSaveScript, root._allowedActionsFilePath], jsonStr)
     }
 
     function setCommandMode(mode: string): void {
@@ -174,9 +176,7 @@ Item {
     function saveCommandMode(): void {
         try {
             const jsonStr = JSON.stringify({ "commandMode": root.commandMode }, null, 2) + "\n"
-            saveCommandModeProcess.command = ["python3", "-c", root._safeSaveScript, root._commandModeFilePath]
-            saveCommandModeProcess.stdinBuffer = jsonStr
-            saveCommandModeProcess.running = true
+            saveCommandModeProcess.save(["python3", "-c", root._safeSaveScript, root._commandModeFilePath], jsonStr)
         } catch (e) {}
     }
 
@@ -255,21 +255,24 @@ Item {
             const jsonStr = JSON.stringify(root.backends, null, 2) + "\n"
             const cmd = ["python3", "-c", root._saveBackendsScript, root._backendsFilePath]
             if (allowShrink) cmd.push("--allow-shrink")
-            saveBackendsProcess.command = cmd
-            saveBackendsProcess.stdinBuffer = jsonStr
-            saveBackendsProcess.running = true
+            saveBackendsProcess.save(cmd, jsonStr)
         } catch (e) {}
     }
 
     function saveActiveBackendId(): void {
         if (!root._backendsLoaded || !root.activeBackendId) return
-        Quickshell.execDetached([
-            "sh", "-c",
-            'mkdir -p "$(dirname "$2")" && printf "%s" "$1" > "$2"',
-            "sh",
-            root.activeBackendId,
-            root._activeBackendFilePath
-        ])
+        root._writeText(root._activeBackendFilePath, root.activeBackendId)
+    }
+    // Both go as arguments, never inside the script: a model's name comes from the server.
+    function _writeText(path: string, text: string): void {
+        Quickshell.execDetached(["sh", "-c", 'mkdir -p "$(dirname "$2")" && printf "%s" "$1" > "$2"', "sh", text, path])
+    }
+    // curl with the API key from the environment (see _keyEnv): its arguments can be read by every user of the machine.
+    function _curl(args: var): var {
+        return ["sh", "-c", 'if [ -n "$IRIS_AI_KEY" ]; then printf \'header = "Authorization: Bearer %s"\\n\' "$IRIS_AI_KEY" | curl -K - "$@"; else exec curl "$@"; fi', "sh"].concat(args)
+    }
+    function _keyEnv(key: string): var {
+        return { "IRIS_AI_KEY": String(key || "").replace(/[\r\n]/g, "").replace(/(["\\])/g, "\\$1") }
     }
 
     function setActiveBackend(id: string): void {
@@ -390,19 +393,9 @@ Item {
             : (b.type === "openwebui"
                 ? `${cleanBase}/api/models`
                 : (b.type === "lmstudio" ? `${cleanBase}/api/v1/models` : `${cleanBase}/v1/models`))
-        if (b.apiKey && b.apiKey.length > 0) {
-            testBackendProcess.command = [
-                "python3", "-c",
-                'import sys, os, subprocess; dest_url = sys.argv[1]; x = os.environ.get("XDG_RUNTIME_DIR"); rdir = x if (x and os.path.isdir(x) and os.stat(x).st_uid == os.getuid() and (os.stat(x).st_mode & 0o777) == 0o700) else f"/tmp/inir-{os.getuid()}"; os.makedirs(rdir, mode=0o700, exist_ok=True) if rdir != x else None; st = os.stat(rdir);\nif st.st_uid != os.getuid() or (st.st_mode & 0o777) != 0o700:\n    sys.stderr.write(f"Insecure runtime directory: {rdir}\\n"); sys.exit(1)\ntmp = os.path.join(rdir, f".iris_curl_{os.getpid()}"); fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); line = sys.stdin.readline(); os.write(fd, line.encode("utf-8")); os.close(fd);\ntry:\n    ret = subprocess.run(["curl", "-s", "--connect-timeout", "5", "--max-time", "8", "--config", tmp, dest_url])\n    sys.exit(ret.returncode)\nfinally:\n    if os.path.exists(tmp):\n        os.remove(tmp)',
-                testUrl
-            ]
-            testBackendProcess.stdinBuffer = `header = "Authorization: Bearer ${b.apiKey}"\n`
-            testBackendProcess.running = true
-        } else {
-            testBackendProcess.command = ["curl", "-s", "--connect-timeout", "5", "--max-time", "8", testUrl]
-            testBackendProcess.stdinBuffer = ""
-            testBackendProcess.running = true
-        }
+        testBackendProcess.environment = root._keyEnv(b.apiKey)
+        testBackendProcess.command = root._curl(["-sf", "--connect-timeout", "5", "--max-time", "8", testUrl])
+        testBackendProcess.running = true
     }
 
     Process {
@@ -410,13 +403,6 @@ Item {
         command: []
         property string targetId: ""
         property string buffer: ""
-        property string stdinBuffer: ""
-        onStarted: {
-            if (stdinBuffer.length > 0) {
-                write(stdinBuffer)
-                stdinBuffer = ""
-            }
-        }
         stdout: SplitParser {
             onRead: line => { testBackendProcess.buffer += line }
         }
@@ -648,9 +634,9 @@ Item {
     }
 
     function estimateVramColor(ratio: real): color {
-        if (ratio < 0.70) return "#00d26a" // Green
-        if (ratio < 0.90) return "#fabd2f" // Amber / Orange
-        return "#ff5555" // Red
+        if (ratio < 0.70) return Appearance.colors.colSuccess
+        if (ratio < 0.90) return Appearance.colors.colWarning
+        return Appearance.colors.colError
     }
 
     function estimateVramText(modelKey: string, contextTokens: int): string {
@@ -694,10 +680,7 @@ Item {
 
     onReasoningActiveChanged: {
         if (!root._reasoningLoaded) return
-        Quickshell.execDetached([
-            "bash", "-c",
-            "printf '%s' '" + (root.reasoningActive ? "1" : "0") + "' > '" + root._reasoningFilePath + "'"
-        ])
+        root._writeText(root._reasoningFilePath, String(root.reasoningActive ? "1" : "0"))
     }
 
     property bool showReasoningText: true
@@ -706,22 +689,7 @@ Item {
 
     onShowReasoningTextChanged: {
         if (!root._showReasoningTextLoaded) return
-        Quickshell.execDetached([
-            "bash", "-c",
-            "printf '%s' '" + (root.showReasoningText ? "1" : "0") + "' > '" + root._showReasoningTextFilePath + "'"
-        ])
-    }
-
-    property bool showNeuralViz: true
-    readonly property string _showNeuralVizFilePath: Quickshell.env("HOME") + "/.config/inir/iris-ai-show-neural-viz.txt"
-    property bool _showNeuralVizLoaded: false
-
-    onShowNeuralVizChanged: {
-        if (!root._showNeuralVizLoaded) return
-        Quickshell.execDetached([
-            "bash", "-c",
-            "printf '%s' '" + (root.showNeuralViz ? "1" : "0") + "' > '" + root._showNeuralVizFilePath + "'"
-        ])
+        root._writeText(root._showReasoningTextFilePath, String(root.showReasoningText ? "1" : "0"))
     }
 
     // 5. WIDGET-OWNED THEME & TYPOGRAPHY PERSISTENCE
@@ -816,10 +784,7 @@ Item {
         root.lastQuestion = ""
         root.reasoningText = ""
         root.stopGeneration()
-        Quickshell.execDetached([
-            "bash", "-c",
-            "printf '[]' > '" + root._historyFilePath + "'"
-        ])
+        saveHistoryProcess.save(["python3", "-c", root._safeSaveScript, root._historyFilePath], "[]")
     }
 
     property bool _inThinkTag: false
@@ -850,10 +815,7 @@ Item {
 
     onNodeCountChanged: {
         if (!root._nodeCountLoaded) return
-        Quickshell.execDetached([
-            "bash", "-c",
-            "printf '%s' '" + root.nodeCount + "' > '" + root._nodeCountFilePath + "'"
-        ])
+        root._writeText(root._nodeCountFilePath, String(root.nodeCount))
     }
 
     function setNodeCount(val: int): void {
@@ -868,10 +830,7 @@ Item {
     onCurrentModelChanged: {
         root._reasoningSeenInStream = false
         if (!root._modelLoaded || !root.currentModel) return
-        Quickshell.execDetached([
-            "bash", "-c",
-            "printf '%s' '" + root.currentModel + "' > '" + root._modelFilePath + "'"
-        ])
+        root._writeText(root._modelFilePath, String(root.currentModel))
     }
 
     readonly property string _contextFilePath: Quickshell.env("HOME") + "/.config/inir/iris-ai-context.txt"
@@ -879,10 +838,7 @@ Item {
 
     onActiveContextLengthChanged: {
         if (!root._contextLoaded || !root.activeContextLength || !root.supportsContextLength) return
-        Quickshell.execDetached([
-            "bash", "-c",
-            "printf '%s' '" + root.activeContextLength + "' > '" + root._contextFilePath + "'"
-        ])
+        root._writeText(root._contextFilePath, String(root.activeContextLength))
     }
 
     readonly property string _historyFilePath: Quickshell.env("HOME") + "/.config/inir/iris-ai-history.json"
@@ -892,6 +848,9 @@ Item {
     property string lastAnswer: ""
     property string reasoningText: ""
     property string statusText: ""
+    // Web searches asked for and not back yet (the runner counts them).
+    property int webSearches: 0
+    onIsGeneratingChanged: if (!root.isGenerating) root.webSearches = 0
     property bool isGenerating: false
     property bool isReasoning: false
 
@@ -931,6 +890,7 @@ Item {
         }
     }
 
+    readonly property string _serverAsked: [root.activeBackendId, root.activeBackendType, root.activeBackendUrl, root.activeBackendApiKey].join("\n")
     function checkServer(): void {
         if (!root.activeBackendUrl) {
             root.serverOnline = false
@@ -950,25 +910,21 @@ Item {
                     ? `${cleanBase}/api/v1/models`
                     : `${cleanBase}/v1/models`))
 
-        const cmd = ["curl", "-s", "-m", "5", "-w", "\nHTTP_STATUS:%{http_code}"]
-        if (root.activeBackendApiKey) {
-            cmd.push("-H", `Authorization: Bearer ${root.activeBackendApiKey}`)
-        }
+        const cmd = ["-s", "-m", "5", "-w", "\nHTTP_STATUS:%{http_code}"]
         cmd.push(testUrl)
 
-        checkServerProcess.command = cmd
-        checkServerProcess.stdinBuffer = ""
+        checkServerProcess.environment = root._keyEnv(root.activeBackendApiKey)
+        checkServerProcess.command = root._curl(cmd)
+        checkServerProcess.asked = root._serverAsked
         checkServerProcess.running = true
         checkServerWatchdog.restart()
 
         if (root.activeBackendType === "ollama") {
             const psUrl = `${cleanBase}/api/ps`
-            const psCmd = ["curl", "-s", "-m", "5", "-w", "\nHTTP_STATUS:%{http_code}"]
-            if (root.activeBackendApiKey) {
-                psCmd.push("-H", `Authorization: Bearer ${root.activeBackendApiKey}`)
-            }
+            const psCmd = ["-s", "-m", "5", "-w", "\nHTTP_STATUS:%{http_code}"]
             psCmd.push(psUrl)
-            ollamaPsProcess.command = psCmd
+            ollamaPsProcess.environment = root._keyEnv(root.activeBackendApiKey)
+            ollamaPsProcess.command = root._curl(psCmd)
             ollamaPsProcess.buffer = ""
             ollamaPsProcess.running = true
         }
@@ -1020,18 +976,16 @@ Item {
                 "keep_alive": 0
             }
             const cmd = [
-                "curl", "-s", "-m", "30",
+                "-s", "-m", "30",
                 "-X", "POST",
                 "-H", "Content-Type: application/json"
             ]
-            if (root.activeBackendApiKey) {
-                cmd.push("-H", `Authorization: Bearer ${root.activeBackendApiKey}`)
-            }
             cmd.push("-d", JSON.stringify(payload))
             cmd.push(`${baseUrl}/api/generate`)
 
             unloadProcess.buffer = ""
-            unloadProcess.command = cmd
+            unloadProcess.environment = root._keyEnv(root.activeBackendApiKey)
+            unloadProcess.command = root._curl(cmd)
             unloadProcess.running = true
             return
         }
@@ -1039,13 +993,11 @@ Item {
         freshGetBeforeUnloadProcess.targetToUnload = targetId
         freshGetBeforeUnloadProcess.buffer = ""
 
-        const cmd = ["curl", "-s", "-m", "5"]
-        if (root.activeBackendApiKey) {
-            cmd.push("-H", `Authorization: Bearer ${root.activeBackendApiKey}`)
-        }
+        const cmd = ["-s", "-m", "5"]
         cmd.push(`${baseUrl}/api/v1/models`)
 
-        freshGetBeforeUnloadProcess.command = cmd
+        freshGetBeforeUnloadProcess.environment = root._keyEnv(root.activeBackendApiKey)
+        freshGetBeforeUnloadProcess.command = root._curl(cmd)
         freshGetBeforeUnloadProcess.running = true
     }
 
@@ -1093,18 +1045,16 @@ Item {
         }
 
         const cmd = [
-            "curl", "-s", "-m", "30",
+            "-s", "-m", "300",
             "-X", "POST",
             "-H", "Content-Type: application/json"
         ]
-        if (root.activeBackendApiKey) {
-            cmd.push("-H", `Authorization: Bearer ${root.activeBackendApiKey}`)
-        }
         cmd.push("-d", JSON.stringify(payload))
         cmd.push(endpoint)
 
         loadProcess.buffer = ""
-        loadProcess.command = cmd
+        loadProcess.environment = root._keyEnv(root.activeBackendApiKey)
+        loadProcess.command = root._curl(cmd)
         loadProcess.running = true
     }
 
@@ -1145,6 +1095,7 @@ Item {
         root.allowedActionFeedback = ""
 
         if (!root.activeBackend) {
+            root.lastQuestion = q
             root.lastAnswer = Translation.tr("No active backend: enable at least one backend in settings")
             return
         }
@@ -1172,7 +1123,7 @@ Item {
         root.tokensPerSecond = 0.0
         root._inThinkTag = false
         root._thinkBuffer = ""
-        root._reasoningSeenInStream = false
+        root._turnSaved = false
         root._tokenTimestamps = []
         root._smoothedTps = 0.0
 
@@ -1214,23 +1165,41 @@ Item {
             "backendType": root.activeBackendType,
             "locale": Translation.languageCode || Qt.locale().name || "en_US",
             "allowedActions": root.allowedActions,
-            "commandMode": root.commandMode
+            "commandMode": root.commandMode,
+            "question": q,
+            "servers": serverTools.servers,
+            "serverSkills": serverTools.skillsOn,
+            "skillsOff": serverTools.skillsOff
         }
         if (root.supportsContextLength && root.activeContextLength > 0) {
             payload["contextLength"] = root.activeContextLength
         }
 
         const jsonStr = JSON.stringify(payload)
+        if (aiProcess.running) {
+            root._stopping = true
+            aiProcess.running = false
+        }
         aiProcess.command = ["python3", root._runnerPath]
         aiProcess.stdinEnabled = true
         aiProcess.stdinBuffer = jsonStr + "\n"
         aiProcess.running = true
     }
 
+    // The runner was told to stop and is still ending: what it says no longer counts. A question sent meanwhile waits
+    // for its end (Process starts again by itself).
+    property bool _stopping: false
+    property bool _turnSaved: true
     function stopGeneration(): void {
         root._notifyDonePending = false
         if (aiProcess.running) {
+            root._stopping = true
             aiProcess.running = false
+            root._flushThinkBuffer()
+            root._saveTurnToHistory()
+            root.statusText = ""
+            root.pendingConfirmation = null
+            root.confirmationExpired = false
         }
         if (root.isGenerating) {
             root.isGenerating = false
@@ -1254,14 +1223,15 @@ Item {
             if (m.role === "user") {
                 let content = m.content || ""
                 if (root.activeBackendApiKey) content = content.split(root.activeBackendApiKey).join("[REDACTED_API_KEY]")
-                md += "## Utilisateur\n\n" + content + "\n\n"
+                md += "## " + Translation.tr("You") + "\n\n" + content + "\n\n"
             } else if (m.role === "assistant") {
                 let content = m.content || ""
                 if (root.activeBackendApiKey) content = content.split(root.activeBackendApiKey).join("[REDACTED_API_KEY]")
                 md += "## Assistant\n\n" + content + "\n\n"
             }
         }
-        if (root.lastAnswer && root.lastAnswer.length > 0) {
+        // The last answer, only when the conversation above does not end with it (an error, an answer under way).
+        if (root.lastAnswer.length > 0 && root.conversationHistory[root.conversationHistory.length - 1]?.content !== root.lastAnswer) {
             let ans = root.lastAnswer
             if (root.activeBackendApiKey) ans = ans.split(root.activeBackendApiKey).join("[REDACTED_API_KEY]")
             md += "## " + Translation.tr("Last Response") + "\n\n" + ans + "\n\n"
@@ -1302,19 +1272,18 @@ Item {
     Process {
         id: checkServerProcess
         command: []
+        property string asked: ""
         property string buffer: ""
-        property string stdinBuffer: ""
-        onStarted: {
-            if (stdinBuffer.length > 0) {
-                write(stdinBuffer)
-                stdinBuffer = ""
-            }
-        }
         stdout: SplitParser {
             onRead: line => { checkServerProcess.buffer += line + "\n" }
         }
         onExited: (exitCode, status) => {
             checkServerWatchdog.stop()
+            // Another backend was chosen meanwhile: this reply is not its own.
+            if (checkServerProcess.asked !== root._serverAsked) {
+                Qt.callLater(root.checkServer)
+                return
+            }
             let rawBuffer = checkServerProcess.buffer
             let httpStatus = ""
             let buffer = rawBuffer
@@ -1332,6 +1301,13 @@ Item {
                 if (root._consecutiveCheckFails >= 2) {
                     root.serverOnline = false
                 }
+                root._updateBackendStatus(false, root.serverErrorMessage)
+                return
+            }
+
+            if (httpStatus === "401" || httpStatus === "403") {
+                root.serverErrorMessage = Translation.tr("The server refused the API key")
+                root.serverOnline = false
                 root._updateBackendStatus(false, root.serverErrorMessage)
                 return
             }
@@ -1491,7 +1467,8 @@ Item {
                 if (loadedList[0].contextLength > 0 && !root.activeContextLength) {
                     root.activeContextLength = loadedList[0].contextLength
                 }
-            } else if (!root.currentModel && foundModels.length > 0) {
+            } else if (foundModels.length > 0 && (!root.currentModel || (root.activeBackendType !== "ollama" && !foundModels.includes(root.currentModel)))) {
+                // Ollama says what is loaded in a separate reply (ollamaPsProcess), which settles it there.
                 root.currentModel = foundModels[0]
             }
         }
@@ -1575,6 +1552,8 @@ Item {
                 if (loadedList[0].contextLength > 0 && !root.activeContextLength) {
                     root.activeContextLength = loadedList[0].contextLength
                 }
+            } else if (root.availableModels.length > 0 && !checkServerProcess.running && !root.availableModels.includes(root.currentModel)) {
+                root.currentModel = root.availableModels[0]
             }
         }
     }
@@ -1674,6 +1653,8 @@ Item {
         property string stdinBuffer: ""
         property string currentSseEvent: ""
         onStarted: {
+            root._stopping = false
+            currentSseEvent = ""
             if (stdinBuffer.length > 0) {
                 write(stdinBuffer)
                 stdinBuffer = ""
@@ -1684,7 +1665,7 @@ Item {
         }
         stdout: SplitParser {
             onRead: line => {
-                if (!line) return
+                if (!line || root._stopping) return
                 const trimmed = line.trim()
                 if (trimmed.startsWith("event:")) {
                     aiProcess.currentSseEvent = trimmed.slice(6).trim()
@@ -1695,6 +1676,7 @@ Item {
                 aiProcess.currentSseEvent = ""
                 const dataStr = trimmed.slice(5).trim()
                 if (dataStr === "[DONE]") {
+                    root._flushThinkBuffer()
                     root.isGenerating = false
                     root.isReasoning = false
                     root.tokensPerSecond = 0.0
@@ -1733,6 +1715,8 @@ Item {
                 try {
                     const parsed = JSON.parse(dataStr)
                     if (parsed.choices?.[0]?.delta?.content_reset) {
+                        root._inThinkTag = false
+                        root._thinkBuffer = ""
                         root.lastAnswer = ""
                     }
                     const delta = parsed.choices?.[0]?.delta?.content
@@ -1740,6 +1724,8 @@ Item {
                     if (statusMsg) {
                         root.statusText = statusMsg
                     }
+                    const searches = parsed.choices?.[0]?.delta?.web_searches
+                    if (searches !== undefined) root.webSearches = Math.max(0, Number(searches) || 0)
                     const deltaReason = parsed.choices?.[0]?.delta?.reasoning_content || parsed.choices?.[0]?.delta?.reasoning
 
                     if (deltaReason || delta) {
@@ -1789,10 +1775,10 @@ Item {
                                     const matchLen = text.slice(startTag).match(/^<(?:think|thought)>/i)[0].length
                                     text = text.slice(startTag + matchLen)
                                 } else {
-                                    const partial = text.match(/<(?:\/?(?:think|thought)?)?$/i)
-                                    if (partial && partial.index !== undefined && partial[0].length < 9) {
-                                        root.lastAnswer += text.slice(0, partial.index)
-                                        root._thinkBuffer = partial[0]
+                                    const partial = root._partialTag(text)
+                                    if (partial >= 0) {
+                                        root.lastAnswer += text.slice(0, partial)
+                                        root._thinkBuffer = text.slice(partial)
                                         text = ""
                                     } else {
                                         root.isReasoning = false
@@ -1815,14 +1801,14 @@ Item {
                                         text = text.replace(/^\n+/, "")
                                     }
                                 } else {
-                                    const partialEnd = text.match(/<\/?(?:think|thought)?)?$/i)
-                                    if (partialEnd && partialEnd.index !== undefined && partialEnd[0].length < 10) {
-                                        const safePart = text.slice(0, partialEnd.index)
+                                    const partialEnd = root._partialTag(text)
+                                    if (partialEnd >= 0) {
+                                        const safePart = text.slice(0, partialEnd)
                                         if (root.reasoningActive && root.showReasoningText && safePart.length > 0) {
                                             root.reasoningText += safePart
                                             root.isReasoning = true
                                         }
-                                        root._thinkBuffer = partialEnd[0]
+                                        root._thinkBuffer = text.slice(partialEnd)
                                         text = ""
                                     } else {
                                         if (root.reasoningActive && root.showReasoningText) {
@@ -1839,16 +1825,11 @@ Item {
             }
         }
         onExited: (code, status) => {
-            if (root._thinkBuffer.length > 0) {
-                if (root._inThinkTag) {
-                    if (root.reasoningActive && root.showReasoningText) {
-                        root.reasoningText += root._thinkBuffer
-                    }
-                } else {
-                    root.lastAnswer += root._thinkBuffer
-                }
-                root._thinkBuffer = ""
+            if (root._stopping) {
+                root._stopping = false
+                return
             }
+            root._flushThinkBuffer()
             root.isGenerating = false
             root.isReasoning = false
             root.statusText = ""
@@ -1874,11 +1855,22 @@ Item {
         }
     }
 
+    function _flushThinkBuffer(): void {
+        if (!root._inThinkTag) root.lastAnswer += root._thinkBuffer
+        else if (root.reasoningActive && root.showReasoningText) root.reasoningText += root._thinkBuffer
+        root._thinkBuffer = ""
+    }
+    // Where an unfinished <think> tag starts at the end of the text, or -1.
+    function _partialTag(text: string): int {
+        const at = text.lastIndexOf("<")
+        const end = at < 0 ? "" : text.slice(at).toLowerCase()
+        return end && ["<think>", "<thought>", "</think>", "</thought>"].some(tag => tag.startsWith(end)) ? at : -1
+    }
     function _saveTurnToHistory(): void {
+        if (root._turnSaved) return
         if (!root.lastQuestion || !root.lastAnswer) return
         if (root.lastAnswer.startsWith("⚠️")) return
-        const lastTurn = root.conversationHistory[root.conversationHistory.length - 1]
-        if (lastTurn && lastTurn.role === "assistant" && lastTurn.content === root.lastAnswer) return
+        root._turnSaved = true
         const updated = [
             ...root.conversationHistory,
             { "role": "user", "content": root.lastQuestion },
@@ -1889,13 +1881,7 @@ Item {
         }
         root.conversationHistory = updated
         try {
-            const jsonStr = JSON.stringify(root.conversationHistory)
-            Quickshell.execDetached([
-                "bash", "-c",
-                'printf \'%s\' "$1" > "' + root._historyFilePath + '"',
-                "_",
-                jsonStr
-            ])
+            saveHistoryProcess.save(["python3", "-c", root._safeSaveScript, root._historyFilePath], JSON.stringify(root.conversationHistory))
         } catch (e) {}
     }
 
@@ -1968,18 +1954,16 @@ Item {
 
             const baseUrl = (root.activeBackendUrl || "").replace(/\/+$/, "")
             const cmd = [
-                "curl", "-s", "-m", "30",
+                "-s", "-m", "30",
                 "-X", "POST",
                 "-H", "Content-Type: application/json"
             ]
-            if (root.activeBackendApiKey) {
-                cmd.push("-H", `Authorization: Bearer ${root.activeBackendApiKey}`)
-            }
             cmd.push("-d", JSON.stringify({ "instance_id": foundInstanceId }))
             cmd.push(`${baseUrl}/api/v1/models/unload`)
 
             unloadProcess.buffer = ""
-            unloadProcess.command = cmd
+            unloadProcess.environment = root._keyEnv(root.activeBackendApiKey)
+            unloadProcess.command = root._curl(cmd)
             unloadProcess.running = true
         }
     }
@@ -2100,22 +2084,11 @@ Item {
         }
     }
 
-    Process {
+    SaveProcess {
         id: saveBackendsProcess
-        stdinEnabled: true
-        property string stdinBuffer: ""
-        command: [
-            "python3", "-c",
-            root._saveBackendsScript,
-            root._backendsFilePath
-        ]
-        onStarted: {
-            if (stdinBuffer.length > 0) {
-                write(stdinBuffer)
-                stdinBuffer = ""
-            }
-        }
+        onExited: code => { if (code !== 0) console.error("[IrisAI] Failed to save the backends: exit code", code) }
     }
+    SaveProcess { id: saveHistoryProcess }
 
     Process {
         id: loadBackendsProcess
@@ -2332,21 +2305,6 @@ Item {
     }
 
     Process {
-        id: loadShowNeuralVizProcess
-        command: ["cat", root._showNeuralVizFilePath]
-        property string buffer: ""
-        stdout: SplitParser {
-            onRead: line => { loadShowNeuralVizProcess.buffer += line }
-        }
-        onExited: (exitCode, status) => {
-            if (exitCode === 0 && loadShowNeuralVizProcess.buffer.trim().length > 0) {
-                root.showNeuralViz = (loadShowNeuralVizProcess.buffer.trim() === "1")
-            }
-            root._showNeuralVizLoaded = true
-        }
-    }
-
-    Process {
         id: loadAllowedActionsProcess
         command: ["cat", root._allowedActionsFilePath]
         running: true
@@ -2363,17 +2321,8 @@ Item {
         }
     }
 
-    Process {
+    SaveProcess {
         id: saveAllowedActionsProcess
-        command: []
-        stdinEnabled: true
-        property string stdinBuffer: ""
-        onStarted: {
-            if (stdinBuffer.length > 0) {
-                write(stdinBuffer)
-                stdinBuffer = ""
-            }
-        }
         onExited: (exitCode, status) => {
             if (exitCode === 0) {
                 if (root._savingAllowedActionCmd && !root.allowedActions.includes(root._savingAllowedActionCmd)) {
@@ -2415,17 +2364,8 @@ Item {
         }
     }
 
-    Process {
+    SaveProcess {
         id: saveCommandModeProcess
-        command: []
-        stdinEnabled: true
-        property string stdinBuffer: ""
-        onStarted: {
-            if (stdinBuffer.length > 0) {
-                write(stdinBuffer)
-                stdinBuffer = ""
-            }
-        }
         onExited: (code, status) => {
             if (code !== 0) {
                 console.error("[IrisAI] Failed to save command mode: exit code", code)
@@ -2519,7 +2459,6 @@ Item {
         loadQuickPromptsProcess.running = true
         loadReasoningProcess.running = true
         loadShowReasoningTextProcess.running = true
-        loadShowNeuralVizProcess.running = true
         loadNodeCountProcess.running = true
         loadModelProcess.running = true
         loadContextProcess.running = true
